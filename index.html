@@ -175,6 +175,14 @@ mark{background:var(--mark);color:inherit;border-radius:3px}
 #pathbar{position:sticky;bottom:0;display:flex;gap:8px;align-items:center;padding:7px var(--pad);background:var(--panel);border-top:1px solid var(--border);border-radius:0 0 var(--r) var(--r)}
 #pathbar code{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+/* ── Editing variables ── */
+.vedit textarea{display:block;width:100%;min-height:120px;border:0;border-top:1px solid var(--border);border-radius:0;background:var(--panel);color:var(--text);
+  font:inherit;font-family:var(--font-code);padding:var(--pad);resize:vertical;outline:none;tab-size:2}
+.vedit textarea:focus{box-shadow:inset 0 0 0 2px var(--accent)}
+.vbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:calc(var(--pad) - 3px) var(--pad);border-top:1px solid var(--border)}
+.vbar .msg{flex:1;min-width:120px}
+.vbar .msg.bad{color:var(--remfg)}
+
 /* ── Query vs response ── */
 #cov{padding-bottom:6px}
 .covbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:calc(var(--pad) - 3px) var(--pad);border-bottom:1px solid var(--border);font-family:var(--font-ui)}
@@ -792,6 +800,7 @@ function parseInput(text) {
     try { parsed = parseJson(req.body); }
     catch (e) { throw new Error(`The request body is not valid JSON (${e.message}).\n\n${req.body.slice(0, 400)}`); }
     ops = (Array.isArray(parsed) ? parsed : [parsed]).filter(o => o && typeof o === 'object');
+    req.batch = Array.isArray(parsed);
   } else if (req.url) {
     try { // GET-style GraphQL: ?query=…&variables=…
       const u = new URL(req.url);
@@ -856,7 +865,7 @@ function renderRequest() {
   if (r.url) {
     let params = '';
     try { params = [...new URL(r.url).searchParams].map(([k, v]) => `<span class="badge mono">${esc(k)}=${esc(v)}</span>`).join(' '); } catch { /* relative or odd URL */ }
-    html += `<div class="panel"><div class="meta"><span class="badge">${esc(r.method)}</span><code>${esc(r.url)}</code>${params}<span style="flex:1"></span>${copyBtn('url', r.url, 'Copy URL')}${copyBtn('curl', redactedCurl(r), 'Copy cURL (redacted)')}</div></div>`;
+    html += `<div class="panel"><div class="meta"><span class="badge">${esc(r.method)}</span><code>${esc(r.url)}</code>${params}<span style="flex:1"></span>${copyBtn('url', r.url, 'Copy URL')}${copyBtn('curlfull', curlOf(r, false), 'Copy cURL')}${copyBtn('curl', redactedCurl(r), 'Copy cURL (redacted)')}</div></div>`;
   }
 
   if (!r.ops.length) html += `<div class="err">No GraphQL operation found in this ${esc(r.source)} request (no JSON body with a "query" field).</div>`;
@@ -891,8 +900,8 @@ function renderRequest() {
         ${f ? fragPanel(f.fragments) : ''}
         ${f ? `<div class="code mono">${f.html}</div>` : `<div class="empty">No query text${extra.extensions ? ' — probably a persisted query (see Extensions below)' : ''}.</div>`}</div>
       <div class="panel" style="align-self:start"><div class="ph"><h2>Variables</h2><span class="muted small">${varCount} ${varCount === 1 ? 'key' : 'keys'}</span><span class="sp"></span>
-        ${vars !== undefined ? copyBtn(id + 'v', JSON.stringify(vars, null, 2)) : ''}</div>
-        ${vars === undefined || vars === null ? '<div class="empty">No variables.</div>' : `<pre>${jsonHtml(vars)}</pre>`}${warn}</div>
+        <button class="b" data-edit="${n}" title="Change the values and rebuild the request">Edit</button>${vars !== undefined ? copyBtn(id + 'v', JSON.stringify(vars, null, 2)) : ''}</div>
+        <div data-vars="${n}">${vars === undefined || vars === null ? '<div class="empty">No variables.</div>' : `<pre>${jsonHtml(vars)}</pre>`}</div>${warn}</div>
     </div>`;
     if (Object.keys(extra).length) html += `<div class="panel"><div class="ph"><h2>Other body fields</h2><span class="sp"></span>${copyBtn(id + 'x', JSON.stringify(extra, null, 2))}</div><pre>${jsonHtml(extra)}</pre></div>`;
   });
@@ -909,18 +918,64 @@ function renderRequest() {
   out.innerHTML = html;
 }
 
-function redactedCurl(r) {
+function curlOf(r, redact) {
   const parts = [`curl ${shq(r.url)}`];
   if (r.method && r.method !== (r.body === null ? 'GET' : 'POST')) parts.push(`-X ${r.method}`);
-  for (const [k, v] of r.headers) parts.push(`-H ${shq(`${k}: ${SENSITIVE.test(k) ? '<REDACTED>' : v}`)}`);
+  for (const [k, v] of r.headers) {
+    if (k === 'Authorization (basic, -u)') { parts.push(`-u ${shq(redact ? '<REDACTED>' : v)}`); continue; }
+    parts.push(`-H ${shq(`${k}: ${redact && SENSITIVE.test(k) ? '<REDACTED>' : v}`)}`);
+  }
   if (r.body !== null) parts.push(`--data-raw ${shq(r.body)}`);
   return parts.join(' \\\n  ');
 }
+const redactedCurl = r => curlOf(r, true);
+
+// The pasted request again, with operation n carrying new variables.
+function withVariables(r, n, vars) {
+  const ops = r.ops.map((op, k) => k === n ? { ...op, variables: vars } : op);
+  if (r.source === 'GraphQL') return JSON.stringify({ query: r.ops[0].query, variables: vars }, null, 2);
+  if (r.source === 'JSON body') return JSON.stringify(r.batch ? ops : ops[0], null, 2);
+  if (r.body !== null) return curlOf({ ...r, body: JSON.stringify(r.batch ? ops : ops[0]) }, false);
+  const u = new URL(r.url); u.searchParams.set('variables', JSON.stringify(vars));
+  return curlOf({ ...r, url: u.href }, false);
+}
+function editVariables(n) {
+  const box = $('req-out').querySelector(`[data-vars="${n}"]`); if (!box || box.querySelector('textarea')) return;
+  const vars = lastReq.ops[n].variables, text = JSON.stringify(vars && typeof vars === 'object' ? vars : {}, null, 2);
+  box.innerHTML = `<div class="vedit"><textarea spellcheck="false" rows="${Math.min(24, text.split('\n').length + 1)}" aria-label="Variables as JSON"></textarea>
+    <div class="vbar"><span class="msg small muted"></span><button class="b" data-vcancel="1">Cancel</button><button class="b big" data-vapply="${n}">Apply</button></div></div>`;
+  const ta = box.querySelector('textarea'); ta.value = text; ta.focus(); checkVariables(box);
+}
+function checkVariables(box) {
+  const msg = box.querySelector('.msg'), btn = box.querySelector('[data-vapply]');
+  let vars, err = '';
+  try { vars = JSON.parse(box.querySelector('textarea').value); if (!isBox(vars) || Array.isArray(vars)) err = 'Variables must be a JSON object, like { "id": 1 }'; }
+  catch (e) { err = e.message; }
+  msg.textContent = err || 'Valid JSON — Apply rebuilds the request above (⌘/Ctrl + Enter)';
+  msg.className = 'msg small ' + (err ? 'bad' : 'muted'); btn.disabled = !!err;
+  return err ? undefined : vars;
+}
+function applyVariables(box) {
+  const vars = checkVariables(box); if (vars === undefined) return;
+  const n = +box.dataset.vars, dropped = lastReq.source === 'cURL' || lastReq.source === 'fetch';
+  $('req-in').value = withVariables(lastReq, n, vars); renderRequest();
+  toast(dropped ? 'Request rebuilt with the new variables — copy it with “Copy cURL”' : 'Request rebuilt with the new variables');
+}
+$('req-out').addEventListener('input', e => { if (e.target.matches('.vedit textarea')) checkVariables(e.target.closest('[data-vars]')); });
+$('req-out').addEventListener('keydown', e => {
+  if (!e.target.matches('.vedit textarea')) return;
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); applyVariables(e.target.closest('[data-vars]')); }
+  else if (e.key === 'Escape') renderRequest();
+  else if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); e.target.setRangeText('  ', e.target.selectionStart, e.target.selectionEnd, 'end'); }
+});
 
 $('req-in').addEventListener('input', debounce(renderRequest, 120));
 $('req-out').addEventListener('change', e => { if (e.target.id === 'show-secrets') { showSecrets = e.target.checked; renderRequest(); } });
 $('req-out').addEventListener('click', e => {
   if (e.target.dataset.check) { showTab('res'); setView('cov'); return; }
+  if (e.target.dataset.edit) { editVariables(+e.target.dataset.edit); return; }
+  if (e.target.dataset.vcancel) { renderRequest(); return; }
+  if (e.target.dataset.vapply) { applyVariables(e.target.closest('[data-vars]')); return; }
   const link = e.target.closest('[data-frag],[data-goto]'); if (link) { gotoFragment(link, link.dataset.frag || link.dataset.goto); return; }
   const stuck = e.target.closest('.ln.st'); if (stuck && !String(getSelection())) { jumpIfStuck(stuck); return; }
   if (e.target.dataset.jwt) { $('jwt-in').value = copyStore.get(e.target.dataset.jwt); renderJwt(); showTab('jwt'); return; }

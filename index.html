@@ -90,6 +90,9 @@ mark{background:var(--mark);color:inherit;border-radius:2px}
 details.drow>summary,.dnest>summary{cursor:pointer}
 details.drow pre{padding:4px 0 4px 22px;white-space:pre-wrap}
 .stat{font-size:12px;border-radius:10px;padding:1px 9px;font-weight:600}
+.banner{padding:8px 12px;border-radius:6px;margin-bottom:14px;font-weight:600}
+#jwt-in,#jwt-in2{white-space:pre-wrap;word-break:break-all}
+#jwt-cmp>summary{cursor:pointer;padding:6px 12px;border-top:1px solid var(--border);font-size:12.5px;color:var(--muted)}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:5px 14px;border-radius:14px;font-size:12.5px;opacity:0;transition:opacity .15s;pointer-events:none;z-index:9}
 #toast.on{opacity:1}
 </style>
@@ -101,6 +104,7 @@ details.drow pre{padding:4px 0 4px 22px;white-space:pre-wrap}
     <button role="tab" data-tab="req" aria-selected="true">Request</button>
     <button role="tab" data-tab="res" aria-selected="false">Response</button>
     <button role="tab" data-tab="diff" aria-selected="false">Diff</button>
+    <button role="tab" data-tab="jwt" aria-selected="false">JWT</button>
   </nav>
   <span class="local">Runs locally · no network · nothing is stored</span>
 </header>
@@ -164,6 +168,18 @@ details.drow pre{padding:4px 0 4px 22px;white-space:pre-wrap}
     <div id="diffout" class="mono"><div class="empty">Paste two JSON documents to compare them.</div></div>
   </div>
 </section>
+
+<!-- ───────────── JWT ───────────── -->
+<section id="tab-jwt" hidden>
+  <div class="panel">
+    <div class="ph"><h2>Token</h2><span class="muted small">A JWT, "Bearer …", or a whole cURL command</span><span class="sp"></span>
+      <button class="b" id="jwt-sample">Sample</button><button class="b" id="jwt-clear">Clear</button></div>
+    <textarea id="jwt-in" rows="4" spellcheck="false" placeholder="Paste a token here…"></textarea>
+    <details id="jwt-cmp"><summary>Compare with a second token</summary>
+      <textarea id="jwt-in2" rows="3" spellcheck="false" placeholder="Paste the second token here…"></textarea></details>
+  </div>
+  <div id="jwt-out"></div>
+</section>
 </main>
 <div id="toast"></div>
 
@@ -186,13 +202,13 @@ const copyStore = new Map();
 document.addEventListener('click', e => { const b = e.target.closest('[data-copy]'); if (b && copyStore.has(b.dataset.copy)) copy(copyStore.get(b.dataset.copy)); });
 // Empty states offer the same example the small "Sample" button loads.
 const emptyHtml = (msg, tab) => `<div class="empty">${msg}${tab ? `<button class="b big" data-sample="${tab}">Try an example</button>` : ''}</div>`;
-document.addEventListener('click', e => { const b = e.target.closest('[data-sample]'); if (b) $({ req: 'req-sample', res: 'res-sample', diff: 'dsample' }[b.dataset.sample]).click(); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-sample]'); if (b) $({ req: 'req-sample', res: 'res-sample', diff: 'dsample', jwt: 'jwt-sample' }[b.dataset.sample]).click(); });
 const copyBtn = (key, text, label = 'Copy') => { copyStore.set(key, text); return `<button class="b" data-copy="${esc(key)}">${esc(label)}</button>`; };
 
 // Tabs
 function showTab(name) {
   document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
-  for (const t of ['req', 'res', 'diff']) $('tab-' + t).hidden = t !== name;
+  for (const t of ['req', 'res', 'diff', 'jwt']) $('tab-' + t).hidden = t !== name;
 }
 document.querySelector('.tabs').addEventListener('click', e => { if (e.target.dataset.tab) showTab(e.target.dataset.tab); });
 
@@ -486,7 +502,7 @@ function jsonHtml(v, ind = '') {
 let lastReq = null, showSecrets = false;
 function renderRequest() {
   const out = $('req-out');
-  copyStore.clear();
+  for (const k of [...copyStore.keys()]) if (!k.startsWith('jwt:')) copyStore.delete(k);
   let r;
   try { r = parseInput($('req-in').value); }
   catch (e) { out.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
@@ -543,7 +559,7 @@ function renderRequest() {
       ${anySecret ? `<label class="chk"><input type="checkbox" id="show-secrets"${showSecrets ? ' checked' : ''}>Show secrets</label>` : ''}</div>
       <table class="h mono">${r.headers.map(([k, v], n) => {
         const secret = SENSITIVE.test(k);
-        return `<tr><td>${esc(k)}</td><td${secret && !showSecrets ? ' class="muted"' : ''}>${esc(secret && !showSecrets ? maskValue(v) : v)}</td><td>${copyBtn('h' + n, v)}</td></tr>`;
+        return `<tr><td>${esc(k)}</td><td${secret && !showSecrets ? ' class="muted"' : ''}>${esc(secret && !showSecrets ? maskValue(v) : v)}</td><td style="white-space:nowrap">${/eyJ[\w-]*\.[\w-]+\./.test(v) ? `<button class="b" data-jwt="h${n}">Decode JWT</button> ` : ''}${copyBtn('h' + n, v)}</td></tr>`;
       }).join('')}</table></div>`;
   }
   out.innerHTML = html;
@@ -560,6 +576,7 @@ function redactedCurl(r) {
 $('req-in').addEventListener('input', debounce(renderRequest, 120));
 $('req-out').addEventListener('change', e => { if (e.target.id === 'show-secrets') { showSecrets = e.target.checked; renderRequest(); } });
 $('req-out').addEventListener('click', e => {
+  if (e.target.dataset.jwt) { $('jwt-in').value = copyStore.get(e.target.dataset.jwt); renderJwt(); showTab('jwt'); return; }
   if (e.target.id !== 'to-res') return;
   $('res-in').value = lastReq.body; loadResponse(); showTab('res');
 });
@@ -833,8 +850,103 @@ $('dswap').onclick = () => { [$('da').value, $('db').value] = [$('db').value, $(
 $('dcopy').onclick = () => copy(diffText, 'Diff copied');
 $('dsample').onclick = () => { $('da').value = JSON.stringify(SAMPLE_A, null, 2); $('db').value = JSON.stringify(SAMPLE_B, null, 2); $('dkey').value = 'id'; runDiff(); };
 
+/* ═════════════ JWT ═════════════ */
+function b64urlJson(part, what) {
+  try {
+    const b = part.replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b + '='.repeat((4 - b.length % 4) % 4));
+    return JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0))));
+  } catch { throw new Error(`The ${what} of this token is not base64url-encoded JSON.`); }
+}
+
+function decodeJwt(text) {
+  // JWT headers are JSON objects, so the token always starts with "eyJ". This also finds one inside a cURL command.
+  const m = text.match(/eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]*){1,3}/);
+  if (!m) throw new Error('No JWT found. A JWT has three dot-separated parts and starts with "eyJ" — this may be an opaque token, which carries no readable data.');
+  const parts = m[0].split('.');
+  const header = b64urlJson(parts[0], 'header');
+  if (parts.length === 5) return { token: m[0], header, payload: null, signature: '' }; // JWE: encrypted
+  return { token: m[0], header, payload: b64urlJson(parts[1], 'payload'), signature: parts[2] || '' };
+}
+
+// Epoch seconds for a time-like claim, or null. Accepts milliseconds too.
+function timeOf(k, v) {
+  if (typeof v !== 'number' || !/^(exp|iat|nbf)$|(_at|At|_time|Time)$/.test(k)) return null;
+  const sec = v > 1e11 ? v / 1000 : v;
+  return sec < 1e8 ? null : sec;
+}
+function span(sec) {
+  sec = Math.abs(Math.round(sec));
+  const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60), x = sec % 60;
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : m ? `${m}m ${x}s` : `${x}s`;
+}
+const relTime = sec => { const d = sec - Date.now() / 1000; return d >= 0 ? `in ${span(d)}` : `${span(d)} ago`; };
+
+function jwtStatus(p) {
+  if (!p) return ['chg', 'Encrypted token (JWE) — its claims cannot be read without the key.'];
+  const now = Date.now() / 1000, exp = timeOf('exp', p.exp), nbf = timeOf('nbf', p.nbf);
+  if (nbf !== null && now < nbf) return ['chg', `Not valid yet — starts in ${span(nbf - now)}`];
+  if (exp === null) return ['chg', 'No expiry — this token has no exp claim'];
+  return now >= exp ? ['rem', `Expired ${span(now - exp)} ago`] : ['add', `Not expired — expires in ${span(exp - now)}`];
+}
+
+let J = null;
+function tickJwt() {
+  if (!J || $('tab-jwt').hidden && $('jwt-status').textContent) return;
+  const [cls, msg] = jwtStatus(J.payload);
+  $('jwt-status').className = 'banner ' + cls; $('jwt-status').textContent = msg;
+  $('jwt-out').querySelectorAll('[data-rel]').forEach(el => { el.textContent = relTime(+el.dataset.rel); });
+}
+setInterval(tickJwt, 1000);
+
+function renderJwt() {
+  const out = $('jwt-out'), text = $('jwt-in').value.trim(), text2 = $('jwt-in2').value.trim();
+  for (const k of [...copyStore.keys()]) if (k.startsWith('jwt:')) copyStore.delete(k);
+  J = null;
+  if (!text) { out.innerHTML = emptyHtml('Paste a token above to decode its header and claims.', 'jwt'); return; }
+  let a, b = null, html = '';
+  try { a = decodeJwt(text); } catch (e) { out.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  if (text2) { try { b = decodeJwt(text2); } catch (e) { html += `<div class="err">Second token: ${esc(e.message)}</div>`; } }
+  J = a;
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const times = a.payload ? Object.entries(a.payload).map(([k, v]) => [k, timeOf(k, v)]).filter(t => t[1] !== null) : [];
+  html += `<div id="jwt-status"></div><div class="split">
+    <div class="panel"><div class="ph"><h2>Payload</h2><span class="muted small">${a.payload ? Object.keys(a.payload).length + ' claims' : ''}</span><span class="sp"></span>
+      ${a.payload ? copyBtn('jwt:p', JSON.stringify(a.payload, null, 2)) : ''}</div>
+      ${a.payload ? `<pre>${jsonHtml(a.payload)}</pre>` : '<div class="empty">Encrypted — not readable.</div>'}</div>
+    <div style="min-width:0">
+      ${times.length ? `<div class="panel"><div class="ph"><h2>Times</h2><span class="muted small">${esc(zone)}</span></div>
+        <table class="h mono">${times.map(([k, sec]) => `<tr><td>${esc(k)}</td><td>${esc(new Date(sec * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' }))}</td><td class="muted" style="white-space:nowrap" data-rel="${sec}"></td></tr>`).join('')}</table></div>` : ''}
+      <div class="panel"><div class="ph"><h2>Header</h2><span class="sp"></span>${copyBtn('jwt:h', JSON.stringify(a.header, null, 2))}${copyBtn('jwt:t', a.token, 'Copy token')}</div>
+        <pre>${jsonHtml(a.header)}</pre>
+        <div class="pb muted small" style="border-top:1px solid var(--border)">Signature is <strong>not verified</strong> — this only decodes the token. Anyone can read a JWT; only the issuer can prove it is genuine.</div></div>
+    </div></div>`;
+  if (b) {
+    const root = diffValues({ header: a.header, payload: a.payload }, { header: b.header, payload: b.payload }, '');
+    const ctx = { added: 0, removed: 0, changed: 0, lines: [], showSame: false };
+    const tree = rDiff(root, 'token', '', ctx);
+    html += `<div class="panel"><div class="ph"><h2>First → second token</h2><span class="stat add">+${ctx.added} added</span> <span class="stat rem">−${ctx.removed} removed</span> <span class="stat chg">~${ctx.changed} changed</span></div>
+      <div class="pb mono">${root.n ? tree : '<div class="empty">Both tokens carry the same header and claims.</div>'}</div></div>`;
+  }
+  out.innerHTML = html;
+  tickJwt();
+}
+$('jwt-in').addEventListener('input', debounce(renderJwt, 120));
+$('jwt-in2').addEventListener('input', debounce(renderJwt, 120));
+$('jwt-clear').onclick = () => { $('jwt-in').value = $('jwt-in2').value = ''; renderJwt(); };
+$('jwt-sample').onclick = () => {
+  // Built on the spot so it is never expired — and never a real credential.
+  const enc = o => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const make = p => `${enc({ alg: 'HS256', typ: 'JWT' })}.${enc(p)}.c2FtcGxlLXNpZ25hdHVyZS1ub3QtdmFsaWQ`;
+  const now = Math.floor(Date.now() / 1000), base = { iss: 'https://auth.example.com', aud: 'web', sub: 'user-1042', name: 'Somchai Example' };
+  $('jwt-in').value = 'Bearer ' + make({ ...base, roles: ['customer'], iat: now - 300, exp: now + 1500 });
+  $('jwt-in2').value = make({ ...base, roles: ['customer', 'staff'], scope: 'orders:read', iat: now - 20, exp: now + 3580 });
+  $('jwt-cmp').open = true;
+  renderJwt();
+};
+
 // Draw the empty states (with their example buttons) on first load.
-renderRequest(); loadResponse(); runDiff();
+renderRequest(); loadResponse(); runDiff(); renderJwt();
 </script>
 </body>
 </html>

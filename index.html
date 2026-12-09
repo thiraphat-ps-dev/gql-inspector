@@ -47,6 +47,8 @@ pre{margin:0;padding:10px 12px;overflow:auto;white-space:pre;tab-size:2}
 .err{color:var(--remfg);background:var(--rem);border-radius:6px;padding:8px 12px;margin-bottom:14px;white-space:pre-wrap}
 .warn{color:var(--chgfg);background:var(--chg);padding:6px 12px;font-size:12.5px;border-top:1px solid var(--border)}
 .empty{color:var(--muted);padding:28px 12px;text-align:center}
+button.b.big{display:block;margin:14px auto 0;padding:8px 22px;font-size:14px;font-weight:600;color:#fff;background:var(--accent);border-color:var(--accent)}
+button.b.big:hover{background:var(--accent);filter:brightness(1.1)}
 .meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px}
 .meta code{word-break:break-all}
 .split{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px}
@@ -123,6 +125,7 @@ details.drow pre{padding:4px 0 4px 22px;white-space:pre-wrap}
     <textarea id="res-in" rows="4" spellcheck="false" placeholder="Paste a JSON response here…"></textarea>
   </div>
   <div id="res-err"></div>
+  <div id="res-empty"></div>
   <div class="panel" id="res-panel" hidden>
     <div class="bar">
       <div class="ph" style="border:0">
@@ -181,6 +184,9 @@ async function copy(text, label) {
 // Copy buttons are rendered with data-copy="<key>"; the text lives here, never in the DOM.
 const copyStore = new Map();
 document.addEventListener('click', e => { const b = e.target.closest('[data-copy]'); if (b && copyStore.has(b.dataset.copy)) copy(copyStore.get(b.dataset.copy)); });
+// Empty states offer the same example the small "Sample" button loads.
+const emptyHtml = (msg, tab) => `<div class="empty">${msg}${tab ? `<button class="b big" data-sample="${tab}">Try an example</button>` : ''}</div>`;
+document.addEventListener('click', e => { const b = e.target.closest('[data-sample]'); if (b) $({ req: 'req-sample', res: 'res-sample', diff: 'dsample' }[b.dataset.sample]).click(); });
 const copyBtn = (key, text, label = 'Copy') => { copyStore.set(key, text); return `<button class="b" data-copy="${esc(key)}">${esc(label)}</button>`; };
 
 // Tabs
@@ -485,7 +491,7 @@ function renderRequest() {
   try { r = parseInput($('req-in').value); }
   catch (e) { out.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
   lastReq = r;
-  if (!r) { out.innerHTML = '<div class="empty">Paste a request above to see its query and variables side by side.</div>'; return; }
+  if (!r) { out.innerHTML = emptyHtml('Paste a request above to see its query and variables side by side.', 'req'); return; }
   let html = '';
 
   if (r.url) {
@@ -587,6 +593,7 @@ function resolve(path) {
 function loadResponse() {
   const text = $('res-in').value.trim();
   $('res-err').innerHTML = ''; R.selected = null; updatePathbar();
+  $('res-empty').innerHTML = text ? '' : emptyHtml('Paste a JSON response above to browse and search it.', 'res');
   if (!text) { R.data = undefined; $('res-panel').hidden = true; $('res-info').textContent = 'Paste or drop a JSON file'; return; }
   try { R.data = JSON.parse(text); }
   catch (e) { R.data = undefined; $('res-panel').hidden = true; $('res-err').innerHTML = `<div class="err">Not valid JSON: ${esc(e.message)}</div>`; return; }
@@ -809,7 +816,7 @@ function runDiff() {
     try { sides[id] = JSON.parse(text); } catch (e) { bad += `<div class="err">${name} is not valid JSON: ${esc(e.message)}</div>`; }
   }
   if (bad) { out.innerHTML = bad; return; }
-  if (!has(sides, 'da') || !has(sides, 'db')) { out.innerHTML = '<div class="empty">Paste two JSON documents to compare them.</div>'; return; }
+  if (!has(sides, 'da') || !has(sides, 'db')) { out.innerHTML = emptyHtml('Paste two JSON documents to compare them.', has(sides, 'da') || has(sides, 'db') ? '' : 'diff'); return; }
   const root = diffValues(sides.da, sides.db, $('dkey').value.trim());
   const ctx = { added: 0, removed: 0, changed: 0, lines: [], showSame: $('dsame').checked };
   const html = rDiff(root, '(root)', '', ctx);
@@ -825,6 +832,9 @@ $('db-clear').onclick = () => { $('db').value = ''; runDiff(); };
 $('dswap').onclick = () => { [$('da').value, $('db').value] = [$('db').value, $('da').value]; runDiff(); };
 $('dcopy').onclick = () => copy(diffText, 'Diff copied');
 $('dsample').onclick = () => { $('da').value = JSON.stringify(SAMPLE_A, null, 2); $('db').value = JSON.stringify(SAMPLE_B, null, 2); $('dkey').value = 'id'; runDiff(); };
+
+// Draw the empty states (with their example buttons) on first load.
+renderRequest(); loadResponse(); runDiff();
 </script>
 </body>
 </html>

@@ -6,8 +6,9 @@ A single-file dev tool for reading GraphQL traffic copied out of browser DevTool
 
 ## What it does
 
-- **Request** — paste a `curl` command ("Copy as cURL", bash or cmd), a `fetch()` call, a JSON body, or a raw query. The one-line `query` is pretty-printed with syntax colours and shown next to its `variables`. URL, operation name and headers are broken out, and secret-looking headers (`Authorization`, `Cookie`, …) are masked until you ask to see them. It also warns when the variables declared in the query and the variables actually sent do not match, and can copy the cURL back with secrets redacted.
+- **Request** — paste a `curl` command ("Copy as cURL", bash or cmd), a `fetch()` call, a JSON body, or a raw query. JSON copied from client logs with real line breaks inside the query string (as mobile SDKs print it) is accepted too. The one-line `query` is pretty-printed with syntax colours and shown next to its `variables`. URL, operation name and headers are broken out, and secret-looking headers (`Authorization`, `Cookie`, …) are masked until you ask to see them. It also warns when the variables declared in the query and the variables actually sent do not match, and can copy the cURL back with secrets redacted.
 - **Response** — a collapsible JSON tree with search over keys and values, as plain text or a regular expression (highlighting, match count, Enter / Shift+Enter to step through, "only matches" filter), and a level control to open the tree one level at a time. Click a row to copy its path or value.
+- **Response → TypeScript / Zod** — switch the response view to generate `interface` declarations or a Zod schema from the JSON. Types are named after `__typename` when the response has it, array items are merged into one type with optional fields, and `null` becomes a nullable union.
 - **Diff** — paste two JSON responses to see what was added, removed or changed, by path. Array items can be matched by a field such as `id` instead of by position, so reordering is not reported as a change.
 - **JWT** — paste a token, a `Bearer …` value, or a whole cURL command to decode its header and claims. Time claims (`exp`, `iat`, `nbf`, …) are shown in your local time with a live countdown, and the banner tells you at a glance whether the token has expired. A second token can be pasted to see which claims differ. Bearer headers in the Request tab get a "Decode JWT" shortcut. Signatures are not verified — this only decodes.
 
@@ -17,7 +18,7 @@ Pasted cURL commands usually contain tokens, so the page is built to keep them o
 
 - everything runs in the browser — there is no backend
 - a Content-Security-Policy of `default-src 'none'` blocks every network request the page could make
-- nothing is written to `localStorage` or anywhere else
+- pasted data is never written to `localStorage` or anywhere else — only your appearance settings (theme, accent colour, text size) are saved, on your device
 
 ## Usage
 

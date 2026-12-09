@@ -175,6 +175,16 @@ mark{background:var(--mark);color:inherit;border-radius:3px}
 #pathbar{position:sticky;bottom:0;display:flex;gap:8px;align-items:center;padding:7px var(--pad);background:var(--panel);border-top:1px solid var(--border);border-radius:0 0 var(--r) var(--r)}
 #pathbar code{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+/* ── Query vs response ── */
+#cov{padding-bottom:6px}
+.covbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:calc(var(--pad) - 3px) var(--pad);border-bottom:1px solid var(--border);font-family:var(--font-ui)}
+.crow{padding:1px var(--pad) 1px calc(var(--d)*18px + var(--pad));line-height:1.6;cursor:pointer;white-space:pre-wrap;word-break:break-word;border-radius:0}
+.crow:hover{filter:brightness(.97)}
+.crow .sym{width:20px;white-space:nowrap}
+.crow.ok .sym{color:var(--addfg)}
+.crow.skip,.crow.extra{color:var(--muted)}
+.crow small{opacity:.7;margin-left:6px}
+
 /* ── Diff ── */
 #diffout{padding:8px var(--pad);overflow-x:auto}
 .drow,.dnest>summary{padding:1px 6px;border-radius:4px;white-space:pre-wrap;word-break:break-word;line-height:1.6}
@@ -277,7 +287,7 @@ input.sw[aria-pressed=true]{background:var(--accent)}
   <div class="panel" id="res-panel" hidden>
     <div class="bar">
       <div class="ph" id="view-row">
-        <span class="seg"><button class="b" data-view="tree" aria-pressed="true">Tree</button><button class="b" data-view="ts" aria-pressed="false">TypeScript</button><button class="b" data-view="zod" aria-pressed="false">Zod</button></span>
+        <span class="seg"><button class="b" data-view="tree" aria-pressed="true">Tree</button><button class="b" data-view="ts" aria-pressed="false">TypeScript</button><button class="b" data-view="zod" aria-pressed="false">Zod</button><button class="b" data-view="cov" aria-pressed="false" title="Compare this response with the query in the Request tab">vs Query</button></span>
         <label class="chk" id="code-opts" hidden>Root name <input type="text" id="ts-root" value="Response" style="width:130px;padding:1px 6px;font-size:12px"></label>
         <span class="sp"></span><button class="b" id="ts-copy" hidden>Copy</button>
       </div>
@@ -296,6 +306,7 @@ input.sw[aria-pressed=true]{background:var(--accent)}
     </div>
     <div id="tree" class="mono"></div>
     <pre id="code" hidden></pre>
+    <div id="cov" class="mono" hidden></div>
     <div id="pathbar"><code id="path" class="muted">Click a row to see its path</code>
       <button class="b" id="cp-path" disabled>Copy path</button><button class="b" id="cp-val" disabled>Copy value</button></div>
   </div>
@@ -471,6 +482,7 @@ function showTab(name) {
   document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
   for (const t of ['req', 'res', 'diff', 'jwt']) $('tab-' + t).hidden = t !== name;
   $('back').hidden = true;
+  if (name === 'res') renderCoverage(); // the query may have changed since this view was drawn
 }
 document.querySelector('.tabs').addEventListener('click', e => { if (e.target.dataset.tab) showTab(e.target.dataset.tab); });
 
@@ -862,7 +874,7 @@ function renderRequest() {
 
     html += `<div class="split">
       <div class="panel"><div class="ph"><h2>Query</h2><span class="muted small">${f ? f.text.split('\n').length + ' lines' : ''}</span><span class="sp"></span>
-        ${f ? copyBtn(id + 'q', f.text, 'Copy formatted') + copyBtn(id + 'qm', op.query, 'Copy original') : ''}</div>
+        ${f ? '<button class="b" data-check="1" title="Which requested fields came back null, empty or not at all?">Check against response</button>' + copyBtn(id + 'q', f.text, 'Copy formatted') + copyBtn(id + 'qm', op.query, 'Copy original') : ''}</div>
         ${f ? fragPanel(f.fragments) : ''}
         ${f ? `<div class="code mono">${f.html}</div>` : `<div class="empty">No query text${extra.extensions ? ' — probably a persisted query (see Extensions below)' : ''}.</div>`}</div>
       <div class="panel" style="align-self:start"><div class="ph"><h2>Variables</h2><span class="muted small">${varCount} ${varCount === 1 ? 'key' : 'keys'}</span><span class="sp"></span>
@@ -895,6 +907,7 @@ function redactedCurl(r) {
 $('req-in').addEventListener('input', debounce(renderRequest, 120));
 $('req-out').addEventListener('change', e => { if (e.target.id === 'show-secrets') { showSecrets = e.target.checked; renderRequest(); } });
 $('req-out').addEventListener('click', e => {
+  if (e.target.dataset.check) { showTab('res'); setView('cov'); return; }
   const link = e.target.closest('[data-frag],[data-goto]'); if (link) { gotoFragment(link, link.dataset.frag || link.dataset.goto); return; }
   const stuck = e.target.closest('.ln.st'); if (stuck && !String(getSelection())) { jumpIfStuck(stuck); return; }
   if (e.target.dataset.jwt) { $('jwt-in').value = copyStore.get(e.target.dataset.jwt); renderJwt(); showTab('jwt'); return; }
@@ -942,7 +955,7 @@ function loadResponse() {
   applyLevel(nodes > 3000 ? 2 : R.maxLevel); // big documents start folded; open them level by level
   $('res-panel').hidden = false;
   runSearch();
-  renderCode();
+  renderCode(); renderCoverage();
 }
 
 // Level N = every container nested less than N deep is open. Level 0 folds the root too.
@@ -1270,7 +1283,7 @@ function generateTypes(data, rootName, mode) {
 
 let resView = 'tree', codeText = '';
 function renderCode() {
-  if (resView === 'tree' || R.data === undefined) return;
+  if ((resView !== 'ts' && resView !== 'zod') || R.data === undefined) return;
   codeText = generateTypes(R.data, $('ts-root').value.trim(), resView);
   $('code').textContent = codeText;
 }
@@ -1279,12 +1292,160 @@ function setView(v) {
   document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === v)));
   const tree = v === 'tree';
   $('search-row').hidden = $('tree').hidden = $('pathbar').hidden = !tree;
-  $('code').hidden = $('code-opts').hidden = $('ts-copy').hidden = tree;
-  renderCode();
+  const code = v === 'ts' || v === 'zod';
+  $('code').hidden = $('code-opts').hidden = $('ts-copy').hidden = !code;
+  $('cov').hidden = v !== 'cov';
+  renderCode(); renderCoverage();
 }
 $('view-row').addEventListener('click', e => { if (e.target.dataset.view) setView(e.target.dataset.view); });
 $('ts-root').addEventListener('input', debounce(renderCode, 150));
 $('ts-copy').onclick = () => copy(codeText, resView === 'zod' ? 'Zod schema copied' : 'Types copied');
+
+/* ═════════════ Query vs response ═════════════ */
+// A small parser for what the comparison needs: operations, fragments and their selection sets.
+function gqlParse(src) {
+  const toks = gqlTokenize(src).filter(t => t.type !== 'comment' && !(t.type === 'punct' && t.text === ','));
+  let i = 0;
+  const is = x => i < toks.length && toks[i].type !== 'string' && toks[i].text === x;
+  const isName = k => k < toks.length && toks[k].type === 'name';
+  const skipParens = () => { if (!is('(')) return; let d = 0; do { const t = toks[i++]; if (t.type === 'punct') { if (t.text === '(') d++; else if (t.text === ')') d--; } } while (d > 0 && i < toks.length); };
+  // true when @include / @skip may leave the field out
+  const conditional = () => { let c = false; while (is('@')) { i++; const n = toks[i++]; if (n && (n.text === 'include' || n.text === 'skip')) c = true; skipParens(); } return c; };
+  function selectionSet() {
+    const out = []; i++;
+    while (i < toks.length && !is('}')) {
+      const t = toks[i];
+      if (t.type === 'spread') {
+        i++;
+        if (is('on') && isName(i + 1)) { i++; const on = toks[i++].text, cond = conditional(); out.push({ kind: 'inline', on, cond, sel: is('{') ? selectionSet() : [] }); }
+        else if (is('{') || is('@')) { const cond = conditional(); out.push({ kind: 'inline', on: null, cond, sel: is('{') ? selectionSet() : [] }); }
+        else if (isName(i)) { const name = toks[i++].text; out.push({ kind: 'spread', name, cond: conditional() }); }
+      } else if (t.type === 'name') {
+        let name = toks[i++].text, alias = null;
+        if (is(':')) { i++; alias = name; name = isName(i) ? toks[i++].text : name; }
+        skipParens(); const cond = conditional();
+        out.push({ kind: 'field', name, key: alias || name, cond, sel: is('{') ? selectionSet() : null });
+      } else i++;
+    }
+    i++;
+    return out;
+  }
+  const doc = { ops: [], frags: {} };
+  while (i < toks.length) {
+    if (is('{')) { doc.ops.push({ type: 'query', name: '', sel: selectionSet() }); continue; }
+    const t = toks[i++];
+    if (t.type !== 'name') continue;
+    if (t.text === 'query' || t.text === 'mutation' || t.text === 'subscription') {
+      const name = isName(i) ? toks[i++].text : '';
+      skipParens(); conditional();
+      if (is('{')) doc.ops.push({ type: t.text, name, sel: selectionSet() });
+    } else if (t.text === 'fragment' && isName(i)) {
+      const name = toks[i++].text; i++; const on = isName(i) ? toks[i++].text : null; conditional();
+      if (is('{')) doc.frags[name] = { on, sel: selectionSet() };
+    }
+  }
+  return doc;
+}
+
+// Walk the response the way the query describes it and tally, per requested field, how it came back.
+function compareQuery(doc, op, data, basePath) {
+  const mk = name => ({ name, n: 0, ok: 0, nul: 0, empty: 0, missing: 0, skipped: 0, extra: false, first: null, bad: null, children: new Map() });
+  // Fields that apply to one object, with fragments folded in. A fragment on another type only "may" apply.
+  function collect(sel, obj, cond, eff, depth) {
+    if (depth > 40) return;
+    for (const s of sel) {
+      if (s.kind === 'field') {
+        let e = eff.get(s.key);
+        if (!e) { e = { name: s.name, cond: true, sels: [] }; eff.set(s.key, e); }
+        e.cond = e.cond && (cond || s.cond);
+        if (s.sel) e.sels.push(...s.sel);
+      } else {
+        const frag = s.kind === 'spread' ? doc.frags[s.name] : s;
+        if (!frag) continue;
+        const tn = obj.__typename, sure = !frag.on || tn === frag.on || (tn === undefined && s.kind === 'spread');
+        collect(frag.sel, obj, cond || s.cond || !sure, eff, depth + 1);
+      }
+    }
+  }
+  const eachObject = (val, path, fn) => { if (Array.isArray(val)) val.forEach((x, k) => eachObject(x, path + seg(k), fn)); else if (isBox(val)) fn(val, path); };
+  function visit(sel, obj, path, nodes) {
+    const eff = new Map(); collect(sel, obj, false, eff, 0);
+    for (const [key, e] of eff) {
+      let node = nodes.get(key); if (!node) nodes.set(key, node = mk(e.name));
+      const here = path + seg(key);
+      node.n++;
+      if (!has(obj, key)) { if (e.cond) node.skipped++; else { node.missing++; node.bad ??= path; } continue; }
+      node.first ??= here;
+      const val = obj[key];
+      if (val === null) { node.nul++; node.bad ??= here; continue; }
+      if (Array.isArray(val) && !val.length) { node.empty++; node.bad ??= here; continue; }
+      node.ok++;
+      if (e.sels.length) eachObject(val, here, (child, childPath) => visit(e.sels, child, childPath, node.children));
+    }
+    for (const key of Object.keys(obj)) if (!eff.has(key)) {
+      let node = nodes.get(key); if (!node) { nodes.set(key, node = mk(key)); node.extra = true; node.first = path + seg(key); }
+      node.n++;
+    }
+  }
+  const root = new Map(); visit(op.sel, data, basePath, root);
+  return root;
+}
+
+let covOnly = false;
+function renderCoverage() {
+  const el = $('cov');
+  if (resView !== 'cov' || R.data === undefined) return;
+  const empty = (msg, btn) => { el.innerHTML = `<div class="empty" style="font-family:var(--font-ui)">${msg}${btn ? '<button class="b big" id="cov-req">Go to Request</button>' : ''}</div>`; };
+  const reqOp = lastReq && lastReq.ops.find(o => typeof o.query === 'string' && o.query.trim());
+  if (!reqOp) return empty('Paste the request in the Request tab first — its query is compared with this response.', true);
+  const doc = gqlParse(reqOp.query), op = doc.ops.find(o => o.name && o.name === reqOp.operationName) || doc.ops[0];
+  if (!op) return empty('The query in the Request tab has no operation to compare (only fragments).', true);
+  const wrapped = isBox(R.data) && !Array.isArray(R.data) && has(R.data, 'data');
+  const data = wrapped ? R.data.data : R.data;
+  const errors = wrapped && Array.isArray(R.data.errors) ? R.data.errors : [];
+  const errHtml = errors.length ? `<div class="err" style="margin:var(--pad);font-family:var(--font-ui)">${errors.length} error${errors.length > 1 ? 's' : ''} in the response: ${esc(String(errors[0] && errors[0].message || JSON.stringify(errors[0])).slice(0, 240))}</div>` : '';
+  if (!isBox(data) || Array.isArray(data)) { empty(data === null ? 'The response has <code>data: null</code>, so nothing was returned to compare.' : 'This response has no data object to compare with the query.'); el.insertAdjacentHTML('afterbegin', errHtml); return; }
+  const root = compareQuery(doc, op, data, wrapped ? '/data' : '');
+
+  const kindOf = n => n.extra ? 'extra' : n.missing ? 'missing' : n.nul ? 'null' : n.empty ? 'empty' : !n.ok && n.skipped ? 'skip' : 'ok';
+  const tally = { ok: 0, null: 0, missing: 0, empty: 0, skip: 0, extra: 0 };
+  (function mark(nodes) { let any = false; for (const n of nodes.values()) { n.kind = kindOf(n); tally[n.kind]++; const below = mark(n.children); n.problem = below || ['missing', 'null', 'empty', 'extra'].includes(n.kind); any = any || n.problem; } return any; })(root);
+  const of = (k, n) => k === n ? '' : ` in ${k} of ${n}`;
+  const LOOK = {
+    ok: ['ok', '✓', () => ''],
+    missing: ['rem', '✕', n => n.missing === n.n - n.skipped ? 'not in the response' : `missing${of(n.missing, n.n - n.skipped)}`],
+    null: ['chg', '∅', n => n.nul === n.n - n.skipped ? 'null' : `null${of(n.nul, n.n - n.skipped)}`],
+    empty: ['chg', '[]', n => n.empty === n.n - n.skipped ? 'empty list' : `empty list${of(n.empty, n.n - n.skipped)}`],
+    skip: ['skip', '–', () => 'not returned for this type or condition'],
+    extra: ['extra', '+', () => 'in the response, not requested'],
+  };
+  const rows = (nodes, d) => [...nodes].map(([key, n]) => {
+    if (covOnly && !n.problem) return '';
+    const [cls, sym, text] = LOOK[n.kind];
+    return `<div class="crow ${cls}" style="--d:${d}" data-cov="${esc(n.bad ?? n.first ?? '')}" title="Show in the tree"><span class="sym">${sym}</span><span class="dk">${esc(key)}</span>${key !== n.name ? `<small>${esc(n.name)}</small>` : ''}${n.children.size ? ' <span class="p">{</span>' : ''}<span class="cnt">${text(n)}</span></div>${rows(n.children, d + 1)}`;
+  }).join('');
+  const topLevel = [...root.values()].filter(n => !n.extra);
+  const wrongPair = topLevel.length && topLevel.every(n => n.kind === 'missing');
+  const body = rows(root, 0);
+  el.innerHTML = `<div class="covbar"><strong>${esc(op.type)} ${esc(op.name || '(anonymous)')}</strong>
+      <span class="stat add">✓ ${tally.ok} returned</span><span class="stat chg">∅ ${tally.null} null</span><span class="stat chg">[] ${tally.empty} empty</span><span class="stat rem">✕ ${tally.missing} missing</span>${tally.extra ? `<span class="stat">+ ${tally.extra} not requested</span>` : ''}
+      <span style="flex:1"></span><label class="chk"><input type="checkbox" id="cov-only"${covOnly ? ' checked' : ''}>Only problems</label></div>${errHtml}
+    ${wrongPair ? '<div class="warn">None of the fields this query asks for are in the response — is it the response to a different request?</div>' : ''}
+    ${body || '<div class="empty" style="font-family:var(--font-ui)">No problems — every requested field came back with a value.</div>'}`;
+}
+// Open the tree at a response path and select it.
+function revealInTree(path) {
+  setView('tree');
+  for (const a of ancestors(path)) R.expanded.add(a);
+  R.selected = path; renderTree(); updatePathbar();
+  const row = $('tree').querySelector(`.row[data-p="${CSS.escape(path)}"]`);
+  if (row) row.scrollIntoView({ block: 'center' });
+}
+$('cov').addEventListener('click', e => {
+  if (e.target.id === 'cov-req') { showTab('req'); return; }
+  const row = e.target.closest('[data-cov]'); if (row && !String(getSelection())) revealInTree(row.dataset.cov);
+});
+$('cov').addEventListener('change', e => { if (e.target.id === 'cov-only') { covOnly = e.target.checked; renderCoverage(); } });
 
 /* ═════════════ JWT ═════════════ */
 function b64urlJson(part, what) {

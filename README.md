@@ -7,7 +7,7 @@ A single-file dev tool for reading GraphQL traffic copied out of browser DevTool
 ## What it does
 
 - **Request** — paste a `curl` command ("Copy as cURL", bash or cmd), a `fetch()` call, a JSON body, or a raw query. The one-line `query` is pretty-printed with syntax colours and shown next to its `variables`. URL, operation name and headers are broken out, and secret-looking headers (`Authorization`, `Cookie`, …) are masked until you ask to see them. It also warns when the variables declared in the query and the variables actually sent do not match, and can copy the cURL back with secrets redacted.
-- **Response** — a collapsible JSON tree with search over keys and values (highlighting, match count, Enter / Shift+Enter to step through, "only matches" filter). Click a row to copy its path or value.
+- **Response** — a collapsible JSON tree with search over keys and values, as plain text or a regular expression (highlighting, match count, Enter / Shift+Enter to step through, "only matches" filter), and a level control to open the tree one level at a time. Click a row to copy its path or value.
 - **Diff** — paste two JSON responses to see what was added, removed or changed, by path. Array items can be matched by a field such as `id` instead of by position, so reordering is not reported as a change.
 
 ## Privacy

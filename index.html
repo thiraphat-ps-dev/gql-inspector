@@ -132,6 +132,7 @@ details.drow pre{padding:4px 0 4px 22px;white-space:pre-wrap}
         <label class="chk"><input type="checkbox" id="q-keys" checked>Keys</label>
         <label class="chk"><input type="checkbox" id="q-vals" checked>Values</label>
         <label class="chk"><input type="checkbox" id="q-case">Match case</label>
+        <label class="chk" title="Treat the search text as a regular expression, e.g. ^4080\d+$ or sale|travel"><input type="checkbox" id="q-re">Regex</label>
         <label class="chk" title="Hide everything that does not lead to a match"><input type="checkbox" id="q-filter">Only matches</label>
         <span class="lvl" title="Expand or collapse the whole tree one level at a time"><button class="b" id="lvl-dec">−</button><span class="small">Level <b id="lvl">0</b></span><button class="b" id="lvl-inc">+</button></span>
         <button class="b" id="x-all">Expand all</button><button class="b" id="c-all">Collapse all</button>
@@ -613,10 +614,15 @@ function setLevel(n) {
 
 function runSearch() {
   const raw = $('q').value, cs = $('q-case').checked, inKeys = $('q-keys').checked, inVals = $('q-vals').checked;
-  R.q = cs ? raw : raw.toLowerCase(); R.cs = cs; R.filter = $('q-filter').checked;
+  R.q = raw; R.filter = $('q-filter').checked; R.re = null; R.reError = '';
+  if (raw) {
+    // Plain text is searched as an escaped pattern, so both modes share one code path.
+    try { R.re = new RegExp($('q-re').checked ? raw : raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), cs ? 'g' : 'gi'); }
+    catch (e) { R.reError = e.message; }
+  }
   R.matches = []; R.mIndex = new Map(); R.keep = new Set(); R.anc = new Set(); R.cur = -1;
-  if (R.q && R.data !== undefined) {
-    const hit = s => (cs ? s : s.toLowerCase()).includes(R.q);
+  if (R.re && R.data !== undefined) {
+    const hit = s => { R.re.lastIndex = 0; return R.re.test(s); };
     const add = (path, side) => {
       R.mIndex.set(path + '\0' + side, R.matches.length); R.matches.push({ path, side }); R.keep.add(path);
       for (const a of ancestors(path)) { if (a !== path) R.anc.add(a); R.keep.add(a); }
@@ -633,7 +639,8 @@ function runSearch() {
 }
 
 function updateCount() {
-  $('q-count').textContent = !R.q ? '' : R.matches.length ? `${R.cur + 1} / ${R.matches.length}` : '0 results';
+  $('q-count').textContent = !R.q ? '' : R.reError ? 'bad regex' : R.matches.length ? `${R.cur + 1} / ${R.matches.length}` : '0 results';
+  $('q-count').title = R.reError;
   $('q-prev').disabled = $('q-next').disabled = !R.matches.length;
 }
 
@@ -649,21 +656,26 @@ function goTo(i) {
   updateCount();
 }
 
+const quoted = s => { const inner = JSON.stringify(s).slice(1, -1); return `"${highlight(inner)}"`; }; // keep the quotes out of the match
 function highlight(text) {
-  const hay = R.cs ? text : text.toLowerCase(); let out = '', from = 0, at;
-  while ((at = hay.indexOf(R.q, from)) >= 0) { out += esc(text.slice(from, at)) + '<mark>' + esc(text.slice(at, at + R.q.length)) + '</mark>'; from = at + R.q.length; }
-  return out + esc(text.slice(from));
+  let out = '', from = 0;
+  for (const m of text.matchAll(R.re)) {
+    if (!m[0]) continue; // zero-length matches (e.g. ^) have nothing to paint
+    out += esc(text.slice(from, m.index)) + '<mark>' + esc(m[0]) + '</mark>'; from = m.index + m[0].length;
+  }
+  // The node matched on its raw text; if escaping hid the match from the displayed text, mark all of it.
+  return from ? out + esc(text.slice(from)) : `<mark>${esc(text)}</mark>`;
 }
 
 function rNode(v, key, path, d, last, inMatched) {
   const comma = last ? '' : '<span class="p">,</span>';
   const km = R.mIndex.get(path + '\0k'), vm = R.mIndex.get(path + '\0v');
   const keyHtml = key === null ? '' : typeof key === 'number' ? `<span class="ix">${key}</span><span class="p">: </span>`
-    : `<span class="k"${km !== undefined ? ` data-m="${km}"` : ''}>${km !== undefined ? highlight(JSON.stringify(key)) : esc(JSON.stringify(key))}</span><span class="p">: </span>`;
+    : `<span class="k"${km !== undefined ? ` data-m="${km}"` : ''}>${km !== undefined ? quoted(key) : esc(JSON.stringify(key))}</span><span class="p">: </span>`;
   const open = `<div class="row${R.selected === path ? ' sel' : ''}" data-p="${esc(path)}" style="--d:${d}"`;
   if (!isBox(v)) {
     const text = typeof v === 'string' ? JSON.stringify(v) : String(v);
-    return `${open}><span class="tw"></span>${keyHtml}<span class="v ${v === null ? 'null' : typeof v}"${vm !== undefined ? ` data-m="${vm}"` : ''}>${vm !== undefined ? highlight(text) : esc(text)}</span>${comma}</div>`;
+    return `${open}><span class="tw"></span>${keyHtml}<span class="v ${v === null ? 'null' : typeof v}"${vm !== undefined ? ` data-m="${vm}"` : ''}>${vm === undefined ? esc(text) : typeof v === 'string' ? quoted(v) : highlight(text)}</span>${comma}</div>`;
   }
   const arr = Array.isArray(v), n = arr ? v.length : Object.keys(v).length, o = arr ? '[' : '{', c = arr ? ']' : '}';
   if (!n) return `${open}><span class="tw"></span>${keyHtml}<span class="p">${o}${c}</span>${comma}</div>`;
@@ -701,7 +713,7 @@ $('cp-val').onclick = () => { const v = resolve(R.selected).value; copy(typeof v
 $('res-in').addEventListener('input', debounce(loadResponse, 150));
 $('q').addEventListener('input', debounce(runSearch, 150));
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); goTo(R.cur + (e.shiftKey ? -1 : 1)); } else if (e.key === 'Escape') { $('q').value = ''; runSearch(); } });
-for (const id of ['q-keys', 'q-vals', 'q-case', 'q-filter']) $(id).addEventListener('change', runSearch);
+for (const id of ['q-keys', 'q-vals', 'q-case', 'q-re', 'q-filter']) $(id).addEventListener('change', runSearch);
 $('q-prev').onclick = () => goTo(R.cur - 1);
 $('q-next').onclick = () => goTo(R.cur + 1);
 $('lvl-dec').onclick = () => setLevel(R.level - 1);

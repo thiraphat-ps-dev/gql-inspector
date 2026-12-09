@@ -63,7 +63,7 @@ body,header,.panel,.b,input{transition:background-color .18s,border-color .18s,c
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 /* ── Header ── */
-header{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:var(--gap);padding:10px 20px;flex-wrap:wrap;
+header{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:var(--gap);padding:10px 20px;flex-wrap:wrap;
   background:color-mix(in srgb,var(--panel) 80%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
 .brand{display:flex;align-items:center;gap:10px}
 .logo{display:grid;place-items:center;width:28px;height:28px;border-radius:calc(var(--r)*.8);color:var(--on-accent);font:700 12px ui-monospace,Menlo,monospace;letter-spacing:-.5px;
@@ -88,7 +88,7 @@ main{padding:calc(var(--gap) + 4px) 20px 40px;max-width:var(--maxw);margin:0 aut
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--gap)}
 @media (max-width:900px){.split,.two{grid-template-columns:minmax(0,1fr)!important}}
 /* Input stays in view while the output scrolls under it */
-.pin{position:sticky;top:calc(var(--hh,53px) + 10px);z-index:3}
+.pin{position:sticky;top:calc(var(--hh,53px) + 10px);z-index:35}
 .pin::before{content:"";position:absolute;left:-2px;right:-2px;bottom:100%;height:14px;background:var(--bg)}
 .two.pin{background:var(--bg)}
 :root[data-pin=off] .pin{position:static}
@@ -135,8 +135,15 @@ table.h td:last-child{width:1%}
 .g-num{color:var(--num)}.g-dir{color:var(--dir)}.g-cm{color:var(--cm);font-style:italic}.g-p,.g-frag{color:var(--muted)}.g-kw2{color:var(--kw)}
 
 /* ── Response tree ── */
-.bar{position:sticky;top:calc(var(--hh,53px) + var(--pin,0px));z-index:2;background:var(--panel);border-bottom:1px solid var(--border);border-radius:var(--r) var(--r) 0 0}
-#tree{padding:6px 0;overflow-x:auto}
+.bar{position:sticky;top:calc(var(--hh,53px) + var(--pin,0px));z-index:30;background:var(--panel);border-bottom:1px solid var(--border);border-radius:var(--r) var(--r) 0 0}
+#tree{padding:6px 0;--stick:calc(var(--hh,0px) + var(--pin,0px) + var(--bar,0px))}
+/* Sticky scroll: the opening line of every block you are inside stays stacked at the top, as in an editor */
+.code{padding:var(--pad) 0;--stick:calc(var(--hh,0px) + var(--pin,0px))}
+.ln{padding:0 var(--pad);white-space:pre-wrap;word-break:break-word;min-height:1.6em;line-height:1.6}
+.ln.st,.row.st{position:sticky;top:calc(var(--stick) + var(--d)*1.6em);z-index:calc(20 - var(--d));background:var(--panel);white-space:pre;overflow:hidden;text-overflow:ellipsis;height:1.6em;cursor:pointer}
+.ln.st:hover,.row.st:hover{background:var(--hover)}
+.row.st.sel{background:linear-gradient(var(--tint),var(--tint)) var(--panel)}
+:root[data-sticky=off] .st{position:static}
 .row{padding:0 var(--pad) 0 calc(var(--d)*18px + 8px);white-space:pre-wrap;word-break:break-word;cursor:default;min-height:1.6em;line-height:1.6}
 .row:hover{background:var(--hover)}
 .row.sel{background:var(--tint);box-shadow:inset 3px 0 var(--accent)}
@@ -171,7 +178,7 @@ details.drow pre{padding:4px 0 4px 22px;white-space:pre-wrap}
 /* ── Appearance menu ── */
 #ui{position:relative}
 #ui>summary{list-style:none;display:inline-block}#ui>summary::-webkit-details-marker{display:none}
-#ui .pop{position:absolute;right:0;top:calc(100% + 8px);z-index:7;background:var(--panel);border:1px solid var(--border);border-radius:var(--r);padding:14px;
+#ui .pop{position:absolute;right:0;top:calc(100% + 8px);z-index:50;background:var(--panel);border:1px solid var(--border);border-radius:var(--r);padding:14px;
   display:grid;grid-template-columns:auto auto;gap:11px 14px;align-items:center;white-space:nowrap;box-shadow:0 14px 40px rgba(0,0,0,.22)}
 #ui .pop>span:nth-child(odd){font-size:.86em;color:var(--muted)}
 #ui .pop .full{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--border);padding-top:11px;font-size:.82em;color:var(--muted);gap:16px}
@@ -219,7 +226,8 @@ input.sw[aria-pressed=true]{background:var(--accent)}
       <span>Density</span><span class="seg"><button class="b" data-ui="density" data-val="compact">Compact</button><button class="b" data-ui="density" data-val="cozy">Comfortable</button></span>
       <span>Text size</span><span class="seg"><button class="b" data-ui="size" data-val="s">Small</button><button class="b" data-ui="size" data-val="m">Medium</button><button class="b" data-ui="size" data-val="l">Large</button></span>
       <span>Width</span><span class="seg"><button class="b" data-ui="width" data-val="centered">Centered</button><button class="b" data-ui="width" data-val="full">Full width</button></span>
-      <span>Input box</span><span class="seg"><button class="b" data-ui="pin" data-val="on">Pinned on scroll</button><button class="b" data-ui="pin" data-val="off">Scrolls away</button></span>
+      <span>Sticky scroll</span><span class="seg"><button class="b" data-ui="sticky" data-val="on">On</button><button class="b" data-ui="sticky" data-val="off">Off</button></span>
+      <span>Input box</span><span class="seg"><button class="b" data-ui="pin" data-val="off">Scrolls away</button><button class="b" data-ui="pin" data-val="on">Pinned</button></span>
       <div class="full"><span>Saved on this device only</span><button class="b" id="ui-reset">Reset</button></div>
     </div>
   </details>
@@ -350,7 +358,7 @@ const copyBtn = (key, text, label = 'Copy') => { copyStore.set(key, text); retur
 // Appearance: the only thing this page ever saves, and only on this device.
 const UI_KEY = 'gql-inspector:ui';
 const UI_OPTIONS = { theme: ['system', 'light', 'dark'], palette: ['neutral', 'slate', 'warm', 'contrast'], accent: ['blue', 'violet', 'green', 'orange', 'pink', 'custom'],
-  radius: ['round', 'sharp', 'soft'], density: ['cozy', 'compact'], size: ['m', 's', 'l'], width: ['centered', 'full'], pin: ['on', 'off'] };
+  radius: ['round', 'sharp', 'soft'], density: ['cozy', 'compact'], size: ['m', 's', 'l'], width: ['centered', 'full'], sticky: ['on', 'off'], pin: ['off', 'on'] };
 const UI_DEFAULTS = { ...Object.fromEntries(Object.entries(UI_OPTIONS).map(([k, v]) => [k, v[0]])), accentHex: '#0ea5e9' };
 const ui = { ...UI_DEFAULTS };
 try {
@@ -362,7 +370,7 @@ const darkMq = matchMedia('(prefers-color-scheme: dark)');
 function applyUi(save) {
   const root = document.documentElement;
   root.dataset.theme = ui.theme === 'system' ? (darkMq.matches ? 'dark' : 'light') : ui.theme;
-  for (const k of ['palette', 'accent', 'radius', 'density', 'size', 'width', 'pin']) root.dataset[k] = ui[k];
+  for (const k of ['palette', 'accent', 'radius', 'density', 'size', 'width', 'sticky', 'pin']) root.dataset[k] = ui[k];
   updatePins();
   if (ui.accent === 'custom') {
     // Pick readable text for buttons filled with the chosen colour.
@@ -385,8 +393,17 @@ function updatePins() {
   const hdr = document.querySelector('header');
   document.documentElement.style.setProperty('--hh', (getComputedStyle(hdr).position === 'sticky' ? hdr.offsetHeight : 0) + 'px');
   document.querySelectorAll('.pin').forEach(el => el.parentElement.style.setProperty('--pin', (getComputedStyle(el).position === 'sticky' ? el.offsetHeight + 10 : 0) + 'px'));
+  const bar = document.querySelector('.bar');
+  $('tab-res').style.setProperty('--bar', (getComputedStyle(bar).position === 'sticky' ? bar.offsetHeight : 0) + 'px');
 }
-{ const ro = new ResizeObserver(updatePins); ro.observe(document.querySelector('header')); document.querySelectorAll('.pin').forEach(el => ro.observe(el)); }
+// Clicking a line that is stuck at the top scrolls back to where that block starts.
+function jumpIfStuck(line) {
+  const offset = line.getBoundingClientRect().top - line.parentElement.getBoundingClientRect().top;
+  if (offset <= 1) return false;
+  window.scrollBy(0, -offset);
+  return true;
+}
+{ const ro = new ResizeObserver(updatePins); ro.observe(document.querySelector('header')); document.querySelectorAll('.pin,.bar').forEach(el => ro.observe(el)); }
 addEventListener('resize', updatePins);
 
 // Tabs
@@ -543,13 +560,31 @@ function gqlFormat(src) {
     if (t.text === '{') bd++; else if (t.text === '}') bd--;
     else if (t.text === '$' && bd === 0 && toks[k + 1] && toks[k + 1].type === 'name' && toks[k + 2] && toks[k + 2].text === ':') declared.push(toks[k + 1].text);
   });
+  // Line-per-div markup, with each block wrapped so its opening line can stick while the block is on screen.
+  const lines = [[]];
+  for (const p of out) { if (p[1] === '\n') lines.push([]); else lines[lines.length - 1].push(p); }
+  const L = lines.map(ps => {
+    const text = ps.map(p => p[1]).join('');
+    return { ind: text.match(/^ */)[0].length / 2, t: text.trim(), html: ps.map(([c, x]) => c ? `<span class="g-${c}">${esc(x)}</span>` : esc(x)).join('') };
+  });
+  let tree = ''; const openAt = [];
+  L.forEach((l, k) => {
+    const next = L[k + 1];
+    while (openAt.length && l.t && l.ind < openAt[openAt.length - 1]) { tree += '</div>'; openAt.pop(); }
+    const closes = openAt.length && l.ind === openAt[openAt.length - 1] && (l.t[0] === '}' || (l.t[0] === ')' && !l.t.endsWith('{')));
+    const opens = l.t && !closes && !/^[)}]/.test(l.t) && next && next.t && next.ind > l.ind;
+    if (opens) { tree += `<div class="grp"><div class="ln${l.ind < 6 ? ' st' : ''}" style="--d:${l.ind}">${l.html}</div>`; openAt.push(l.ind); }
+    else { tree += `<div class="ln">${l.html || ' '}</div>`; if (closes) { tree += '</div>'; openAt.pop(); } }
+  });
+  tree += '</div>'.repeat(openAt.length);
+
   const first = toks.find(t => t.type !== 'comment');
   const fi = toks.indexOf(first);
   const opType = !first ? '' : first.text === '{' ? 'query' : first.text;
   const opName = first && first.type === 'name' && toks[fi + 1] && toks[fi + 1].type === 'name' ? toks[fi + 1].text : '';
   return {
     text: out.map(p => p[1]).join(''),
-    html: out.map(([c, s]) => c ? `<span class="g-${c}">${esc(s)}</span>` : esc(s)).join(''),
+    html: tree,
     declared, opType, opName,
   };
 }
@@ -729,7 +764,7 @@ function renderRequest() {
     html += `<div class="split">
       <div class="panel"><div class="ph"><h2>Query</h2><span class="muted small">${f ? f.text.split('\n').length + ' lines' : ''}</span><span class="sp"></span>
         ${f ? copyBtn(id + 'q', f.text, 'Copy formatted') + copyBtn(id + 'qm', op.query, 'Copy original') : ''}</div>
-        ${f ? `<pre>${f.html}</pre>` : `<div class="empty">No query text${extra.extensions ? ' — probably a persisted query (see Extensions below)' : ''}.</div>`}</div>
+        ${f ? `<div class="code mono">${f.html}</div>` : `<div class="empty">No query text${extra.extensions ? ' — probably a persisted query (see Extensions below)' : ''}.</div>`}</div>
       <div class="panel" style="align-self:start"><div class="ph"><h2>Variables</h2><span class="muted small">${varCount} ${varCount === 1 ? 'key' : 'keys'}</span><span class="sp"></span>
         ${vars !== undefined ? copyBtn(id + 'v', JSON.stringify(vars, null, 2)) : ''}</div>
         ${vars === undefined || vars === null ? '<div class="empty">No variables.</div>' : `<pre>${jsonHtml(vars)}</pre>`}${warn}</div>
@@ -760,6 +795,7 @@ function redactedCurl(r) {
 $('req-in').addEventListener('input', debounce(renderRequest, 120));
 $('req-out').addEventListener('change', e => { if (e.target.id === 'show-secrets') { showSecrets = e.target.checked; renderRequest(); } });
 $('req-out').addEventListener('click', e => {
+  const stuck = e.target.closest('.ln.st'); if (stuck && !String(getSelection())) { jumpIfStuck(stuck); return; }
   if (e.target.dataset.jwt) { $('jwt-in').value = copyStore.get(e.target.dataset.jwt); renderJwt(); showTab('jwt'); return; }
   if (e.target.id !== 'to-res') return;
   $('res-in').value = lastReq.body; loadResponse(); showTab('res');
@@ -893,9 +929,9 @@ function rNode(v, key, path, d, last, inMatched) {
   const filtering = R.filter && R.q, showAll = inMatched || km !== undefined;
   const kids = [];
   eachChild(v, path, (k, child, p) => { if (!filtering || showAll || R.keep.has(p)) kids.push([k, child, p]); });
-  return `${open} data-c="1"><span class="tw">▾</span>${keyHtml}<span class="p">${o}</span>${kids.length < n ? `<span class="cnt">${kids.length} of ${n} shown</span>` : ''}</div>`
+  return `<div class="grp">${d < 6 ? open.replace('class="row', 'class="row st') : open} data-c="1"><span class="tw">▾</span>${keyHtml}<span class="p">${o}</span>${kids.length < n ? `<span class="cnt">${kids.length} of ${n} shown</span>` : ''}</div>`
     + kids.map(([k, child, p], i) => rNode(child, k, p, d + 1, i === kids.length - 1, showAll)).join('')
-    + `<div class="row" style="--d:${d}"><span class="tw"></span><span class="p">${c}</span>${comma}</div>`;
+    + `<div class="row" style="--d:${d}"><span class="tw"></span><span class="p">${c}</span>${comma}</div></div>`;
 }
 
 function renderTree() {
@@ -914,6 +950,7 @@ $('tree').addEventListener('click', e => {
   const row = e.target.closest('.row[data-p]');
   if (!row || String(getSelection())) return; // let people drag-select text without toggling
   const p = row.dataset.p; R.selected = p; updatePathbar();
+  if (row.classList.contains('st') && jumpIfStuck(row)) { $('tree').querySelectorAll('.sel').forEach(el => el.classList.remove('sel')); row.classList.add('sel'); return; }
   if (row.dataset.c) { R.expanded.has(p) ? R.expanded.delete(p) : R.expanded.add(p); renderTree(); if (R.cur >= 0) { const el = $('tree').querySelector(`[data-m="${R.cur}"]`); if (el) el.classList.add('cur'); } }
   else { $('tree').querySelectorAll('.sel').forEach(el => el.classList.remove('sel')); row.classList.add('sel'); }
 });

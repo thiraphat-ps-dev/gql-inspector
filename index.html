@@ -67,6 +67,7 @@ table.h td:last-child{width:1%}
 .row:hover{background:var(--hover)}
 .row.sel{background:var(--hover);box-shadow:inset 3px 0 var(--accent)}
 .row[data-c]{cursor:pointer}
+.lvl{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .tw{display:inline-block;width:14px;color:var(--muted);user-select:none}
 .k{color:var(--arg)}.ix{color:var(--muted)}.p{color:var(--muted)}.cnt{color:var(--muted);font-style:italic;margin-left:6px}
 .v.string{color:var(--str)}.v.number{color:var(--num)}.v.boolean,.v.null{color:var(--kw)}
@@ -132,6 +133,7 @@ details.drow pre{padding:4px 0 4px 22px;white-space:pre-wrap}
         <label class="chk"><input type="checkbox" id="q-vals" checked>Values</label>
         <label class="chk"><input type="checkbox" id="q-case">Match case</label>
         <label class="chk" title="Hide everything that does not lead to a match"><input type="checkbox" id="q-filter">Only matches</label>
+        <span class="lvl" title="Expand or collapse the whole tree one level at a time"><button class="b" id="lvl-dec">−</button><span class="small">Level <b id="lvl">0</b></span><button class="b" id="lvl-inc">+</button></span>
         <button class="b" id="x-all">Expand all</button><button class="b" id="c-all">Collapse all</button>
       </div>
     </div>
@@ -589,10 +591,24 @@ function loadResponse() {
   catch (e) { R.data = undefined; $('res-panel').hidden = true; $('res-err').innerHTML = `<div class="err">Not valid JSON: ${esc(e.message)}</div>`; return; }
   let nodes = 0; (function count(v) { nodes++; if (isBox(v)) eachChild(v, '', (k, c) => count(c)); })(R.data);
   $('res-info').textContent = `${nodes.toLocaleString()} nodes · ${(text.length / 1024).toFixed(1)} KB`;
-  R.expanded = new Set();
-  (function open(v, path, d) { if (!isBox(v) || (nodes > 3000 && d > 1)) return; R.expanded.add(path); eachChild(v, path, (k, c, p) => open(c, p, d + 1)); })(R.data, '', 0);
+  R.maxLevel = 0;
+  (function deepest(v, d) { if (!isBox(v)) return; let any = false; eachChild(v, '', (k, c) => { any = true; deepest(c, d + 1); }); if (any) R.maxLevel = Math.max(R.maxLevel, d + 1); })(R.data, 0);
+  applyLevel(nodes > 3000 ? 2 : R.maxLevel); // big documents start folded; open them level by level
   $('res-panel').hidden = false;
   runSearch();
+}
+
+// Level N = every container nested less than N deep is open. Level 0 folds the root too.
+function applyLevel(n) {
+  R.level = Math.max(0, Math.min(R.maxLevel, n));
+  R.expanded = new Set();
+  (function open(v, p, d) { if (!isBox(v) || d >= R.level) return; R.expanded.add(p); eachChild(v, p, (k, c, cp) => open(c, cp, d + 1)); })(R.data, '', 0);
+  $('lvl').textContent = R.level;
+  $('lvl-dec').disabled = R.level <= 0; $('lvl-inc').disabled = R.level >= R.maxLevel;
+}
+function setLevel(n) {
+  applyLevel(n); renderTree();
+  const el = R.cur >= 0 && $('tree').querySelector(`[data-m="${R.cur}"]`); if (el) el.classList.add('cur');
 }
 
 function runSearch() {
@@ -688,8 +704,10 @@ $('q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefa
 for (const id of ['q-keys', 'q-vals', 'q-case', 'q-filter']) $(id).addEventListener('change', runSearch);
 $('q-prev').onclick = () => goTo(R.cur - 1);
 $('q-next').onclick = () => goTo(R.cur + 1);
-$('x-all').onclick = () => { (function open(v, p) { if (!isBox(v)) return; R.expanded.add(p); eachChild(v, p, (k, c, cp) => open(c, cp)); })(R.data, ''); renderTree(); };
-$('c-all').onclick = () => { R.expanded = new Set(['']); renderTree(); };
+$('lvl-dec').onclick = () => setLevel(R.level - 1);
+$('lvl-inc').onclick = () => setLevel(R.level + 1);
+$('x-all').onclick = () => setLevel(R.maxLevel);
+$('c-all').onclick = () => setLevel(1);
 $('res-clear').onclick = () => { $('res-in').value = ''; $('q').value = ''; loadResponse(); };
 $('res-to-a').onclick = () => { $('da').value = $('res-in').value; runDiff(); showTab('diff'); };
 $('res-to-b').onclick = () => { $('db').value = $('res-in').value; runDiff(); showTab('diff'); };

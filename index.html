@@ -75,7 +75,7 @@ header h1{font-size:1.08em;margin:0;letter-spacing:-.01em}
 .tabs button:hover{color:var(--text)}
 .tabs button[aria-selected=true]{background:var(--panel);color:var(--text);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12),inset 0 -2px var(--accent)}
 .local{margin-left:auto;color:var(--muted);font-size:.86em}
-@media (max-width:900px){.local{display:none}#ui{margin-left:auto}}
+@media (max-width:900px){.local{display:none}#share{margin-left:auto}}
 
 /* ── Layout ── */
 main{padding:calc(var(--gap) + 4px) 20px 40px;max-width:var(--maxw);margin:0 auto}
@@ -204,8 +204,12 @@ details.drow pre{padding:4px 0 4px 22px;white-space:pre-wrap}
 #jwt-cmp>summary{cursor:pointer;padding:7px var(--pad);border-top:1px solid var(--border);font-size:.9em;color:var(--muted)}
 
 /* ── Appearance menu ── */
-#ui{position:relative}
-#ui>summary{list-style:none;display:inline-block}#ui>summary::-webkit-details-marker{display:none}
+#ui,#share{position:relative}
+#ui>summary,#share>summary{list-style:none;display:inline-block}#ui>summary::-webkit-details-marker,#share>summary::-webkit-details-marker{display:none}
+#share .pop{position:absolute;right:0;top:calc(100% + 8px);z-index:50;background:var(--panel);border:1px solid var(--border);border-radius:var(--r);padding:14px;
+  display:flex;flex-direction:column;gap:10px;width:min(300px,calc(100vw - 24px));box-shadow:0 14px 40px rgba(0,0,0,.22)}
+#share .pop .chk{white-space:normal;color:var(--text)}
+#share .pop .big{margin:2px 0;width:100%}
 #ui .pop{position:absolute;right:0;top:calc(100% + 8px);z-index:50;background:var(--panel);border:1px solid var(--border);border-radius:var(--r);padding:14px;
   display:grid;grid-template-columns:auto auto;gap:11px 14px;align-items:center;white-space:nowrap;box-shadow:0 14px 40px rgba(0,0,0,.22)}
 #ui .pop>span:nth-child(odd){font-size:.86em;color:var(--muted)}
@@ -224,7 +228,7 @@ input.sw[aria-pressed=true]{background:var(--accent)}
 @media (max-width:700px){
   header{position:static;padding:10px 12px;gap:10px}
   .tabs{order:3;width:100%}.tabs button{flex:1;padding:6px 4px}
-  #ui{margin-left:auto}
+  #share{margin-left:auto}
   main{padding:12px 12px 32px}
   .bar,.pin{position:static}
   #q{flex:1 0 100%!important}
@@ -245,6 +249,15 @@ input.sw[aria-pressed=true]{background:var(--accent)}
     <button role="tab" data-tab="jwt" aria-selected="false">JWT</button>
   </nav>
   <span class="local">Runs locally · no network · pasted data is never stored</span>
+  <details id="share"><summary class="b">Share</summary>
+    <div class="pop">
+      <label class="chk"><input type="checkbox" id="sh-req" checked>Request <span class="muted">— tokens and cookies removed</span></label>
+      <label class="chk"><input type="checkbox" id="sh-res" checked>Response</label>
+      <div class="small" id="sh-info"></div>
+      <button class="b big" id="sh-copy">Copy link</button>
+      <div class="small muted">The data travels inside the link itself.<br>Nothing is uploaded anywhere.</div>
+    </div>
+  </details>
   <details id="ui"><summary class="b">Appearance</summary>
     <div class="pop">
       <span>Theme</span><span class="seg"><button class="b" data-ui="theme" data-val="system">System</button><button class="b" data-ui="theme" data-val="light">Light</button><button class="b" data-ui="theme" data-val="dark">Dark</button></span>
@@ -457,7 +470,7 @@ darkMq.addEventListener('change', () => applyUi());
 $('ui').addEventListener('click', e => { const b = e.target.closest('[data-ui]'); if (b) { ui[b.dataset.ui] = b.dataset.val; applyUi(true); } });
 $('ui-custom').addEventListener('input', e => { ui.accent = 'custom'; ui.accentHex = e.target.value; applyUi(true); });
 $('ui-reset').onclick = () => { Object.assign(ui, UI_DEFAULTS); document.querySelectorAll('[data-font-custom]').forEach(el => { el.hidden = true; }); applyUi(true); };
-document.addEventListener('click', e => { if (!$('ui').contains(e.target)) $('ui').open = false; });
+document.addEventListener('click', e => { for (const id of ['ui', 'share']) if (!$(id).contains(e.target)) $(id).open = false; });
 applyUi();
 // Sticky pieces stack: header, then the pinned input, then the response toolbar. Each needs the height of what is above it.
 function updatePins() {
@@ -1543,8 +1556,63 @@ $('jwt-sample').onclick = () => {
 };
 $('back').onclick = () => { window.scrollTo(0, backY); $('back').hidden = true; };
 
+/* ═════════════ Share link ═════════════ */
+// The whole state rides in the URL fragment, compressed. Fragments are never sent to a server.
+const b64url = bytes => { let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const pipe = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+async function pack(obj) {
+  const bytes = new TextEncoder().encode(JSON.stringify(obj));
+  return typeof CompressionStream === 'function' ? 'z' + b64url(await pipe(bytes, new CompressionStream('deflate-raw'))) : 'u' + b64url(bytes);
+}
+async function unpack(str) {
+  const b = str.slice(1).replace(/-/g, '+').replace(/_/g, '/');
+  let bytes = Uint8Array.from(atob(b + '='.repeat((4 - b.length % 4) % 4)), c => c.charCodeAt(0));
+  if (str[0] === 'z') bytes = await pipe(bytes, new DecompressionStream('deflate-raw'));
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+function shareState() {
+  const st = { v: 1 };
+  // A cURL or fetch is rebuilt with secret headers blanked; a bare JSON body or query has no headers to leak.
+  if ($('sh-req').checked && lastReq) st.req = lastReq.source === 'cURL' || lastReq.source === 'fetch' ? redactedCurl(lastReq) : $('req-in').value.trim();
+  if ($('sh-res').checked && R.data !== undefined) st.res = JSON.stringify(R.data);
+  if (!st.req && !st.res) return null;
+  st.tab = !$('tab-res').hidden && st.res ? 'res' : st.req ? 'req' : 'res';
+  if (resView !== 'tree') st.view = resView;
+  return st;
+}
+let shareUrl = '';
+async function updateShare() {
+  $('sh-req').disabled = !lastReq; $('sh-res').disabled = R.data === undefined;
+  const st = shareState();
+  shareUrl = st ? location.origin + location.pathname + '#share=' + await pack(st) : '';
+  $('sh-copy').disabled = !shareUrl;
+  $('sh-info').textContent = !shareUrl ? 'Nothing to share yet — paste a request or a response first.'
+    : `${shareUrl.length.toLocaleString()} characters` + (shareUrl.length > 8000 ? ' — a long link; some chat apps cut these off. Sharing the request alone is much shorter.' : '');
+  $('sh-info').className = 'small ' + (shareUrl.length > 8000 ? 'warn' : 'muted');
+}
+$('share').addEventListener('toggle', () => { if ($('share').open) updateShare(); });
+$('sh-req').addEventListener('change', updateShare);
+$('sh-res').addEventListener('change', updateShare);
+$('sh-copy').onclick = () => { if (shareUrl) { copy(shareUrl, 'Link copied'); $('share').open = false; } };
+
+async function loadShared() {
+  const m = location.hash.match(/^#share=(.+)$/);
+  if (!m) return;
+  try {
+    const st = await unpack(m[1]);
+    if (typeof st.req === 'string') $('req-in').value = st.req;
+    if (typeof st.res === 'string') $('res-in').value = st.res;
+    renderRequest(); loadResponse();
+    showTab(st.tab === 'res' ? 'res' : 'req');
+    if (['ts', 'zod', 'cov'].includes(st.view)) setView(st.view);
+    toast('Opened from a shared link');
+  } catch { toast('This share link is damaged or incomplete'); }
+}
+addEventListener('hashchange', loadShared);
+
 // Draw the empty states (with their example buttons) on first load.
 renderRequest(); loadResponse(); runDiff(); renderJwt();
+loadShared();
 </script>
 </body>
 </html>

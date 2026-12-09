@@ -14,6 +14,7 @@ A single-file dev tool for reading GraphQL traffic copied out of browser DevTool
 - **Query vs response** — with a request in the Request tab and its response in the Response tab, the "vs Query" view walks the response the way the query describes it and shows, field by field, what came back with a value, what is `null`, what is an empty list, what is missing, and what was returned without being asked for. Fragments are followed, list items are tallied ("null in 3 of 40"), and clicking a row opens the tree at the first place it happens.
 - **Diff** — paste two JSON responses to see what was added, removed or changed, by path. Array items can be matched by a field such as `id` instead of by position, so reordering is not reported as a change.
 - **JWT** — paste a token, a `Bearer …` value, or a whole cURL command to decode its header and claims. Time claims (`exp`, `iat`, `nbf`, …) are shown in your local time with a live countdown, and the banner tells you at a glance whether the token has expired. A second token can be pasted to see which claims differ. Bearer headers in the Request tab get a "Decode JWT" shortcut. Signatures are not verified — this only decodes.
+- **Share link** — the Share menu builds a link that carries the request (rebuilt with tokens and cookies removed) and, optionally, the response. The data is compressed into the part of the URL after `#`, which browsers never send to a server, so nothing is uploaded; whoever opens the link sees the same request, response and view.
 
 ## Privacy
 

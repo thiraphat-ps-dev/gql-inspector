@@ -21,3 +21,7 @@ Pasted cURL commands usually contain tokens, so the page is built to keep them o
 ## Usage
 
 Open the live link above, or download `index.html` and open it directly — it has no dependencies and no build step.
+
+## License
+
+[MIT](LICENSE)

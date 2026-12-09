@@ -18,7 +18,7 @@ Pasted cURL commands usually contain tokens, so the page is built to keep them o
 
 - everything runs in the browser — there is no backend
 - a Content-Security-Policy of `default-src 'none'` blocks every network request the page could make
-- pasted data is never written to `localStorage` or anywhere else — only your appearance settings (theme, accent colour, text size) are saved, on your device
+- pasted data is never written to `localStorage` or anywhere else — only your appearance settings (theme, palette, accent colour, corners, density, text size, width, pinned input) are saved, on your device
 
 ## Usage
 

@@ -19,6 +19,7 @@ try { var u = JSON.parse(localStorage.getItem('gql-inspector:ui') || '{}'), t = 
   --accent:#2f62d8;--on-accent:#fff;
   --kw:#a626a4;--field:var(--text);--arg:#986801;--var:#c2410c;--type:#0b7285;--str:#2e7d32;--num:#1d4ed8;--dir:#7c3aed;--cm:#8a919c;
   --add:#e3f6e8;--addfg:#17692d;--rem:#fde8e8;--remfg:#a61b1b;--chg:#fff4d6;--chgfg:#8a5a00;--mark:#ffe066;--markcur:#ff9f1c;
+  --font-ui:system-ui,-apple-system,"Segoe UI",sans-serif;--font-code:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
   --ui:14px;--code:12.5px;--r:10px;--pad:12px;--gap:16px;--maxw:1500px;
   --shadow:0 1px 2px rgba(16,24,40,.05),0 6px 20px rgba(16,24,40,.05);
   --ring:color-mix(in srgb,var(--accent) 28%,transparent);
@@ -56,9 +57,9 @@ try { var u = JSON.parse(localStorage.getItem('gql-inspector:ui') || '{}'), t = 
 *{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
 [hidden]{display:none!important}
 ::selection{background:var(--ring)}
-body{margin:0;min-height:100vh;color:var(--text);font:var(--ui)/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;
+body{margin:0;min-height:100vh;color:var(--text);font:var(--ui)/1.5 var(--font-ui);-webkit-font-smoothing:antialiased;
   background:var(--bg) radial-gradient(1100px 380px at 50% -140px,var(--tint),transparent) no-repeat}
-code,pre,textarea,.mono{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;font-size:var(--code)}
+code,pre,textarea,.mono{font-family:var(--font-code);font-size:var(--code)}
 body,header,.panel,.b,input{transition:background-color .18s,border-color .18s,color .18s}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
@@ -110,7 +111,9 @@ button.b.big:hover{background:var(--accent);filter:brightness(1.08)}
 label.chk{font-size:.86em;color:var(--muted);display:inline-flex;align-items:center;gap:5px;cursor:pointer;white-space:nowrap}
 input[type=checkbox]{accent-color:var(--accent)}
 input[type=text]{border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:calc(var(--r)*.6);padding:5px 10px;font:inherit;font-size:.93em;outline:none}
-input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--ring)}
+input[type=text]:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--ring)}
+select{border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:calc(var(--r)*.6);padding:4px 8px;font:inherit;font-size:.86em;outline:none;max-width:170px}
+.fontpick{display:inline-flex;gap:6px;align-items:center}.fontpick input{width:120px;padding:3px 8px;font-size:.86em}
 pre{margin:0;padding:var(--pad);overflow:auto;white-space:pre;tab-size:2;line-height:1.6}
 
 /* ── Bits ── */
@@ -133,6 +136,21 @@ table.h td:last-child{width:1%}
 .g-kw{color:var(--kw);font-weight:600}.g-def{color:var(--accent);font-weight:600}.g-field{color:var(--field)}.g-alias{color:var(--arg)}
 .g-arg{color:var(--arg)}.g-var{color:var(--var)}.g-type{color:var(--type)}.g-enum{color:var(--type)}.g-str{color:var(--str)}
 .g-num{color:var(--num)}.g-dir{color:var(--dir)}.g-cm{color:var(--cm);font-style:italic}.g-p,.g-frag{color:var(--muted)}.g-kw2{color:var(--kw)}
+
+/* ── Fragments ── */
+[data-frag]{color:var(--type);cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+[data-frag]:hover{text-decoration-style:solid}
+[data-frag].bad{color:var(--remfg);text-decoration:underline wavy}
+[data-fragdef]{color:var(--type)}
+.ln .cnt{user-select:none;font-size:.9em}
+.frags{border-bottom:1px solid var(--border)}
+.frags>summary{cursor:pointer;padding:7px var(--pad);font-size:.9em;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:2px var(--pad) var(--pad)}
+.chip small{opacity:.65;margin-left:6px}
+.chip.unused{border-color:var(--chgfg);color:var(--chgfg);background:var(--chg)}
+.flash{animation:flash 1.6s ease-out}
+@keyframes flash{0%,35%{background:var(--mark)}100%{background:var(--panel)}}
+#back{position:fixed;left:20px;bottom:22px;z-index:45;padding:6px 16px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.22);font-weight:600}
 
 /* ── Response tree ── */
 .bar{position:sticky;top:calc(var(--hh,53px) + var(--pin,0px));z-index:30;background:var(--panel);border-bottom:1px solid var(--border);border-radius:var(--r) var(--r) 0 0}
@@ -222,6 +240,8 @@ input.sw[aria-pressed=true]{background:var(--accent)}
       <span>Theme</span><span class="seg"><button class="b" data-ui="theme" data-val="system">System</button><button class="b" data-ui="theme" data-val="light">Light</button><button class="b" data-ui="theme" data-val="dark">Dark</button></span>
       <span>Palette</span><span class="seg"><button class="b" data-ui="palette" data-val="neutral">Neutral</button><button class="b" data-ui="palette" data-val="slate">Slate</button><button class="b" data-ui="palette" data-val="warm">Warm</button><button class="b" data-ui="palette" data-val="contrast">Contrast</button></span>
       <span>Accent</span><span class="sws"><button class="sw" data-ui="accent" data-val="blue" style="--c:#4c7ef0" title="Blue"></button><button class="sw" data-ui="accent" data-val="violet" style="--c:#9461f5" title="Violet"></button><button class="sw" data-ui="accent" data-val="green" style="--c:#2fa56c" title="Green"></button><button class="sw" data-ui="accent" data-val="orange" style="--c:#e8683a" title="Orange"></button><button class="sw" data-ui="accent" data-val="pink" style="--c:#e0508a" title="Pink"></button><input type="color" class="sw" id="ui-custom" title="Pick any colour" aria-label="Custom accent colour"></span>
+      <span>Text font</span><span class="fontpick"><select id="font-uiFont" data-font="uiFont" aria-label="Text font"></select><input type="text" data-font-custom="uiFont" placeholder="Font name" hidden></span>
+      <span>Code font</span><span class="fontpick"><select id="font-codeFont" data-font="codeFont" aria-label="Code font"></select><input type="text" data-font-custom="codeFont" placeholder="Font name" hidden></span>
       <span>Corners</span><span class="seg"><button class="b" data-ui="radius" data-val="sharp">Sharp</button><button class="b" data-ui="radius" data-val="round">Round</button><button class="b" data-ui="radius" data-val="soft">Soft</button></span>
       <span>Density</span><span class="seg"><button class="b" data-ui="density" data-val="compact">Compact</button><button class="b" data-ui="density" data-val="cozy">Comfortable</button></span>
       <span>Text size</span><span class="seg"><button class="b" data-ui="size" data-val="s">Small</button><button class="b" data-ui="size" data-val="m">Medium</button><button class="b" data-ui="size" data-val="l">Large</button></span>
@@ -311,6 +331,7 @@ input.sw[aria-pressed=true]{background:var(--accent)}
   <div id="jwt-out"></div>
 </section>
 </main>
+<button class="b" id="back" hidden>← Back to where I was</button>
 <div id="toast"></div>
 
 <script>
@@ -359,12 +380,26 @@ const copyBtn = (key, text, label = 'Copy') => { copyStore.set(key, text); retur
 const UI_KEY = 'gql-inspector:ui';
 const UI_OPTIONS = { theme: ['system', 'light', 'dark'], palette: ['neutral', 'slate', 'warm', 'contrast'], accent: ['blue', 'violet', 'green', 'orange', 'pink', 'custom'],
   radius: ['round', 'sharp', 'soft'], density: ['cozy', 'compact'], size: ['m', 's', 'l'], width: ['centered', 'full'], sticky: ['on', 'off'], pin: ['off', 'on'] };
-const UI_DEFAULTS = { ...Object.fromEntries(Object.entries(UI_OPTIONS).map(([k, v]) => [k, v[0]])), accentHex: '#0ea5e9' };
+const UI_DEFAULTS = { ...Object.fromEntries(Object.entries(UI_OPTIONS).map(([k, v]) => [k, v[0]])), accentHex: '#0ea5e9', uiFont: '', codeFont: '' };
+// No network means no web fonts: these are offered only when they are installed on this device.
+const FONT_CHOICES = {
+  uiFont: ['Inter', 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', 'Roboto', 'IBM Plex Sans', 'IBM Plex Sans Thai', 'Noto Sans Thai', 'Sarabun', 'Thonburi', 'Avenir Next', 'Georgia', 'Charter'],
+  codeFont: ['JetBrains Mono', 'Fira Code', 'Cascadia Code', 'SF Mono', 'Menlo', 'Monaco', 'Consolas', 'Source Code Pro', 'IBM Plex Mono', 'Hack', 'Geist Mono', 'Courier New'],
+};
+const FONT_FALLBACK = { uiFont: 'system-ui,-apple-system,"Segoe UI",sans-serif', codeFont: 'ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace' };
+const FONT_NAME = /^[\w .\-]{1,60}$/;
+const fontInstalled = (() => {
+  const ctx = document.createElement('canvas').getContext('2d'), probe = 'mmmmmmmmlliWW@#01 กขค';
+  const width = font => { ctx.font = `72px ${font}`; return ctx.measureText(probe).width; };
+  // Installed if asking for it changes the width against at least one generic fallback.
+  return name => ['monospace', 'serif'].some(base => width(`"${name}", ${base}`) !== width(base));
+})();
 const ui = { ...UI_DEFAULTS };
 try {
   const saved = JSON.parse(localStorage.getItem(UI_KEY) || '{}');
   for (const k in UI_OPTIONS) if (UI_OPTIONS[k].includes(saved[k])) ui[k] = saved[k];
   if (/^#[0-9a-f]{6}$/i.test(saved.accentHex)) ui.accentHex = saved.accentHex;
+  for (const k in FONT_CHOICES) if (typeof saved[k] === 'string' && FONT_NAME.test(saved[k])) ui[k] = saved[k];
 } catch { /* storage unavailable: defaults */ }
 const darkMq = matchMedia('(prefers-color-scheme: dark)');
 function applyUi(save) {
@@ -378,14 +413,39 @@ function applyUi(save) {
     root.style.setProperty('--accent', ui.accentHex);
     root.style.setProperty('--on-accent', (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#0f1115' : '#fff');
   } else { root.style.removeProperty('--accent'); root.style.removeProperty('--on-accent'); }
+  for (const k in FONT_CHOICES) {
+    if (ui[k]) root.style.setProperty(k === 'uiFont' ? '--font-ui' : '--font-code', `"${ui[k]}",${FONT_FALLBACK[k]}`);
+    else root.style.removeProperty(k === 'uiFont' ? '--font-ui' : '--font-code');
+    const sel = $('font-' + k), custom = document.querySelector(`[data-font-custom="${k}"]`);
+    if (![...sel.options].some(o => o.value === ui[k])) sel.add(new Option(ui[k], ui[k]), sel.options.length - 1);
+    if (custom.hidden) sel.value = ui[k];
+  }
   document.querySelectorAll('[data-ui]').forEach(b => b.setAttribute('aria-pressed', String(ui[b.dataset.ui] === b.dataset.val)));
   $('ui-custom').value = ui.accentHex; $('ui-custom').setAttribute('aria-pressed', String(ui.accent === 'custom'));
   if (save) try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch { /* still applies for this visit */ }
 }
+for (const k in FONT_CHOICES) {
+  const sel = $('font-' + k), custom = document.querySelector(`[data-font-custom="${k}"]`);
+  sel.add(new Option('System default', ''));
+  for (const name of FONT_CHOICES[k]) if (fontInstalled(name)) sel.add(new Option(name, name));
+  sel.add(new Option('Other…', '__custom'));
+  sel.addEventListener('change', () => {
+    custom.hidden = sel.value !== '__custom';
+    if (sel.value === '__custom') { custom.value = ''; custom.focus(); return; }
+    ui[k] = sel.value; applyUi(true);
+  });
+  // Any font installed on this device can be typed in by name.
+  custom.addEventListener('change', () => {
+    const name = custom.value.trim();
+    if (!FONT_NAME.test(name)) { toast('Font names use letters, numbers and spaces'); return; }
+    if (!fontInstalled(name)) toast(`"${name}" does not seem to be installed — using the default until it is`);
+    ui[k] = name; custom.hidden = true; applyUi(true);
+  });
+}
 darkMq.addEventListener('change', () => applyUi());
 $('ui').addEventListener('click', e => { const b = e.target.closest('[data-ui]'); if (b) { ui[b.dataset.ui] = b.dataset.val; applyUi(true); } });
 $('ui-custom').addEventListener('input', e => { ui.accent = 'custom'; ui.accentHex = e.target.value; applyUi(true); });
-$('ui-reset').onclick = () => { Object.assign(ui, UI_DEFAULTS); applyUi(true); };
+$('ui-reset').onclick = () => { Object.assign(ui, UI_DEFAULTS); document.querySelectorAll('[data-font-custom]').forEach(el => { el.hidden = true; }); applyUi(true); };
 document.addEventListener('click', e => { if (!$('ui').contains(e.target)) $('ui').open = false; });
 applyUi();
 // Sticky pieces stack: header, then the pinned input, then the response toolbar. Each needs the height of what is above it.
@@ -410,6 +470,7 @@ addEventListener('resize', updatePins);
 function showTab(name) {
   document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
   for (const t of ['req', 'res', 'diff', 'jwt']) $('tab-' + t).hidden = t !== name;
+  $('back').hidden = true;
 }
 document.querySelector('.tabs').addEventListener('click', e => { if (e.target.dataset.tab) showTab(e.target.dataset.tab); });
 
@@ -437,15 +498,17 @@ function gqlFormat(src) {
   const toks = gqlTokenize(src);
   const out = []; // [class, text]
   let indent = 0, col = 0, bol = true, pendingBlank = false;
-  const emit = (cls, text) => {
+  const emit = (cls, text, meta) => {
     if (bol) {
       if (pendingBlank && out.length) out.push(['', '\n']);
       pendingBlank = false;
       const pad = '  '.repeat(indent); if (pad) out.push(['', pad]);
       col = pad.length; bol = false;
     }
-    out.push([cls, text]); col += text.length;
+    out.push([cls, text, meta]); col += text.length;
   };
+  const fragDefs = [], fragUses = {}, fragDeps = new Map(), ops = [];
+  let curDeps = null; // spreads seen inside the definition being read
   const nl = () => { if (!bol) { out.push(['', '\n']); bol = true; col = 0; } };
   const KW = new Set(['query', 'mutation', 'subscription', 'fragment', 'schema', 'type', 'input', 'enum', 'interface', 'union', 'scalar', 'directive', 'extend']);
   const valueCls = t => t.type === 'string' ? 'str' : t.type === 'number' ? 'num' : t.text === '@' ? 'dir' : t.text === '$' ? 'var' : 'p';
@@ -513,7 +576,7 @@ function gqlFormat(src) {
     if (t.type === 'comment') { nl(); emit('cm', x); nl(); i++; continue; }
     if (x === ',' && t.type === 'punct') { i++; continue; }
     if (x === '(' && t.type === 'punct') { i = group(i); setPrev({ text: ')', type: 'punct' }); continue; }
-    if (x === '{' && t.type === 'punct') { if (!bol) emit('', ' '); emit('p', '{'); depth++; indent = depth; nl(); setPrev(t); stmtStart = false; i++; continue; }
+    if (x === '{' && t.type === 'punct') { if (depth === 0 && stmtStart) { curDeps = new Set(); ops.push(curDeps); } if (!bol) emit('', ' '); emit('p', '{'); depth++; indent = depth; nl(); setPrev(t); stmtStart = false; i++; continue; }
     if (x === '}' && t.type === 'punct') {
       depth = Math.max(0, depth - 1); indent = depth; nl(); emit('p', '}'); nl();
       if (depth === 0) { pendingBlank = true; stmtStart = true; }
@@ -547,9 +610,13 @@ function gqlFormat(src) {
         else if (prev && prev.cls === 'kw' && prev.text !== 'on') cls = 'def';
         else cls = 'type';
       } else cls = valueCls(t);
+      if (stmtStart) { curDeps = new Set(); if (x !== 'fragment') ops.push(curDeps); }
       stmtStart = false;
     }
-    emit(cls, x); setPrev({ ...t, cls }); i++;
+    let meta;
+    if (cls === 'frag') { meta = { frag: x }; fragUses[x] = (fragUses[x] || 0) + 1; if (curDeps) curDeps.add(x); }
+    else if (cls === 'def' && prev && prev.text === 'fragment') { meta = { def: x }; fragDefs.push(x); fragDeps.set(x, curDeps); }
+    emit(cls, x, meta); setPrev({ ...t, cls }); i++;
   }
   while (out.length && !out[out.length - 1][1].trim()) out.pop();
 
@@ -560,12 +627,24 @@ function gqlFormat(src) {
     if (t.text === '{') bd++; else if (t.text === '}') bd--;
     else if (t.text === '$' && bd === 0 && toks[k + 1] && toks[k + 1].type === 'name' && toks[k + 2] && toks[k + 2].text === ':') declared.push(toks[k + 1].text);
   });
+  // A fragment is unused when no operation reaches it, directly or through other fragments.
+  const reach = new Set(), queue = ops.flatMap(d => [...d]);
+  while (queue.length) { const n = queue.pop(); if (reach.has(n)) continue; reach.add(n); for (const d of fragDeps.get(n) || []) queue.push(d); }
+  const fragments = {
+    defs: fragDefs, uses: fragUses,
+    unused: fragDefs.filter(d => ops.length ? !reach.has(d) : !fragUses[d]),
+    missing: Object.keys(fragUses).filter(u => !fragDeps.has(u)),
+  };
+
   // Line-per-div markup, with each block wrapped so its opening line can stick while the block is on screen.
   const lines = [[]];
   for (const p of out) { if (p[1] === '\n') lines.push([]); else lines[lines.length - 1].push(p); }
   const L = lines.map(ps => {
     const text = ps.map(p => p[1]).join('');
-    return { ind: text.match(/^ */)[0].length / 2, t: text.trim(), html: ps.map(([c, x]) => c ? `<span class="g-${c}">${esc(x)}</span>` : esc(x)).join('') };
+    const def = ps.find(q => q[2] && q[2].def);
+    return { ind: text.match(/^ */)[0].length / 2, t: text.trim(),
+      html: ps.map(([c, x, m]) => !c ? esc(x) : `<span class="g-${c}${m && m.frag && !fragDeps.has(m.frag) ? ' bad' : ''}"${m ? (m.frag ? ` data-frag="${m.frag}"` : ` data-fragdef="${m.def}"`) : ''}>${esc(x)}</span>`).join('')
+        + (def ? `<span class="cnt">${fragments.unused.includes(def[2].def) ? 'unused' : `used ${fragUses[def[2].def] || 0}×`}</span>` : '') };
   });
   let tree = ''; const openAt = [];
   L.forEach((l, k) => {
@@ -584,7 +663,7 @@ function gqlFormat(src) {
   const opName = first && first.type === 'name' && toks[fi + 1] && toks[fi + 1].type === 'name' ? toks[fi + 1].text : '';
   return {
     text: out.map(p => p[1]).join(''),
-    html: tree,
+    html: tree, fragments,
     declared, opType, opName,
   };
 }
@@ -718,9 +797,29 @@ function jsonHtml(v, ind = '') {
   return (arr ? '[' : '{') + '\n' + ents.map(([k, x]) => ni + (k === null ? '' : `<span class="g-arg">${esc(JSON.stringify(k))}</span>: `) + jsonHtml(x, ni)).join(',\n') + '\n' + ind + (arr ? ']' : '}');
 }
 
+// Index of the fragments in a query: click one to jump to its definition.
+function fragPanel(fr) {
+  if (!fr.defs.length && !fr.missing.length) return '';
+  const notes = [fr.unused.length ? `${fr.unused.length} unused` : '', fr.missing.length ? `${fr.missing.length} missing` : ''].filter(Boolean).join(' · ');
+  return `<details class="frags"${fr.defs.length <= 12 ? ' open' : ''}><summary>Fragments <b>${fr.defs.length}</b>${notes ? ' · ' + notes : ''}</summary><div class="chips mono">`
+    + fr.defs.map(n => `<button class="b chip${fr.unused.includes(n) ? ' unused' : ''}" data-goto="${n}" title="${fr.unused.includes(n) ? 'Defined but never reached from an operation' : 'Jump to definition'}">${n}<small>${fr.unused.includes(n) ? 'unused' : '×' + (fr.uses[n] || 0)}</small></button>`).join('')
+    + `</div>${fr.missing.length ? `<div class="warn">Spread but not defined in this document: ${fr.missing.map(n => `<code>...${n}</code>`).join(', ')}</div>` : ''}</details>`;
+}
+let backY = 0;
+function gotoFragment(from, name) {
+  const scope = from.closest('.panel'), def = scope && scope.querySelector(`[data-fragdef="${name}"]`);
+  if (!def) { toast(`Fragment ${name} is not defined here`); return; }
+  const line = def.closest('.ln'), block = line.parentElement.classList.contains('grp') ? line.parentElement : line;
+  backY = scrollY; $('back').hidden = false;
+  const offset = (parseFloat(document.documentElement.style.getPropertyValue('--hh')) || 0) + (parseFloat($('tab-req').style.getPropertyValue('--pin')) || 0);
+  window.scrollTo(0, block.getBoundingClientRect().top + scrollY - offset - 6);
+  line.classList.remove('flash'); void line.offsetWidth; line.classList.add('flash');
+}
+
 let lastReq = null, showSecrets = false;
 function renderRequest() {
   const out = $('req-out');
+  $('back').hidden = true;
   for (const k of [...copyStore.keys()]) if (!k.startsWith('jwt:')) copyStore.delete(k);
   let r;
   try { r = parseInput($('req-in').value); }
@@ -764,6 +863,7 @@ function renderRequest() {
     html += `<div class="split">
       <div class="panel"><div class="ph"><h2>Query</h2><span class="muted small">${f ? f.text.split('\n').length + ' lines' : ''}</span><span class="sp"></span>
         ${f ? copyBtn(id + 'q', f.text, 'Copy formatted') + copyBtn(id + 'qm', op.query, 'Copy original') : ''}</div>
+        ${f ? fragPanel(f.fragments) : ''}
         ${f ? `<div class="code mono">${f.html}</div>` : `<div class="empty">No query text${extra.extensions ? ' — probably a persisted query (see Extensions below)' : ''}.</div>`}</div>
       <div class="panel" style="align-self:start"><div class="ph"><h2>Variables</h2><span class="muted small">${varCount} ${varCount === 1 ? 'key' : 'keys'}</span><span class="sp"></span>
         ${vars !== undefined ? copyBtn(id + 'v', JSON.stringify(vars, null, 2)) : ''}</div>
@@ -795,6 +895,7 @@ function redactedCurl(r) {
 $('req-in').addEventListener('input', debounce(renderRequest, 120));
 $('req-out').addEventListener('change', e => { if (e.target.id === 'show-secrets') { showSecrets = e.target.checked; renderRequest(); } });
 $('req-out').addEventListener('click', e => {
+  const link = e.target.closest('[data-frag],[data-goto]'); if (link) { gotoFragment(link, link.dataset.frag || link.dataset.goto); return; }
   const stuck = e.target.closest('.ln.st'); if (stuck && !String(getSelection())) { jumpIfStuck(stuck); return; }
   if (e.target.dataset.jwt) { $('jwt-in').value = copyStore.get(e.target.dataset.jwt); renderJwt(); showTab('jwt'); return; }
   if (e.target.id !== 'to-res') return;
@@ -1279,6 +1380,7 @@ $('jwt-sample').onclick = () => {
   $('jwt-cmp').open = true;
   renderJwt();
 };
+$('back').onclick = () => { window.scrollTo(0, backY); $('back').hidden = true; };
 
 // Draw the empty states (with their example buttons) on first load.
 renderRequest(); loadResponse(); runDiff(); renderJwt();

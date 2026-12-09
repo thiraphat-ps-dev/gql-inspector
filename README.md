@@ -1,0 +1,23 @@
+# GQL Inspector
+
+A single-file dev tool for reading GraphQL traffic copied out of browser DevTools.
+
+**Live:** https://thiraphat-ps-dev.github.io/gql-inspector/
+
+## What it does
+
+- **Request** — paste a `curl` command ("Copy as cURL", bash or cmd), a `fetch()` call, a JSON body, or a raw query. The one-line `query` is pretty-printed with syntax colours and shown next to its `variables`. URL, operation name and headers are broken out, and secret-looking headers (`Authorization`, `Cookie`, …) are masked until you ask to see them. It also warns when the variables declared in the query and the variables actually sent do not match, and can copy the cURL back with secrets redacted.
+- **Response** — a collapsible JSON tree with search over keys and values (highlighting, match count, Enter / Shift+Enter to step through, "only matches" filter). Click a row to copy its path or value.
+- **Diff** — paste two JSON responses to see what was added, removed or changed, by path. Array items can be matched by a field such as `id` instead of by position, so reordering is not reported as a change.
+
+## Privacy
+
+Pasted cURL commands usually contain tokens, so the page is built to keep them on your machine:
+
+- everything runs in the browser — there is no backend
+- a Content-Security-Policy of `default-src 'none'` blocks every network request the page could make
+- nothing is written to `localStorage` or anywhere else
+
+## Usage
+
+Open the live link above, or download `index.html` and open it directly — it has no dependencies and no build step.

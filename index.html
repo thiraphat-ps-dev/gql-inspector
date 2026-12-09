@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- No network access at all: pasted cURL commands carry tokens, so nothing may leave this page. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>GQL Inspector</title>
+<meta name="claude:search" content="GQL Inspector is a developer tool for reading GraphQL traffic. Paste a cURL command, fetch call or JSON body to see the query pretty-printed next to its variables and headers, with secrets masked. A second tab is a collapsible JSON response viewer with key and value search, and a third compares two JSON responses and lists added, removed and changed paths. Also known as a GraphQL request viewer, JSON tree viewer or JSON diff tool.">
+<style>
+:root{
+  --bg:#f5f6f8;--panel:#fff;--border:#d9dde3;--text:#1c2330;--muted:#6b7480;--accent:#2f62d8;--hover:#eef2f9;
+  --kw:#a626a4;--field:#1c2330;--arg:#986801;--var:#c2410c;--type:#0b7285;--str:#2e7d32;--num:#1d4ed8;--dir:#7c3aed;--cm:#8a919c;
+  --add:#e3f6e8;--addfg:#17692d;--rem:#fde8e8;--remfg:#a61b1b;--chg:#fff4d6;--chgfg:#8a5a00;--mark:#ffe066;--markcur:#ff9f1c;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#13161b;--panel:#1b1f26;--border:#2e3440;--text:#e3e7ee;--muted:#8b94a3;--accent:#78a4ff;--hover:#232934;
+  --kw:#d38cf0;--field:#e3e7ee;--arg:#e5b567;--var:#ff9d6c;--type:#5cc8d6;--str:#8fd694;--num:#8ab4ff;--dir:#b79cff;--cm:#6f7785;
+  --add:#16311f;--addfg:#8fe0a3;--rem:#3a1a1c;--remfg:#ff9c9c;--chg:#3a2f12;--chgfg:#f2cc73;--mark:#7a6400;--markcur:#c26a00;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+code,pre,textarea,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+header{display:flex;align-items:center;gap:16px;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--border);flex-wrap:wrap}
+header h1{font-size:16px;margin:0}
+.tabs{display:flex;gap:4px}
+.tabs button{border:1px solid transparent;background:none;color:var(--muted);padding:6px 14px;border-radius:6px;font:inherit;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--hover);color:var(--text);border-color:var(--border);font-weight:600}
+.local{margin-left:auto;color:var(--muted);font-size:12px}
+main{padding:16px 20px;max-width:1500px;margin:0 auto}
+section[hidden]{display:none}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:8px;margin-bottom:14px;min-width:0}
+.ph{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.ph h2{font-size:13px;margin:0;text-transform:uppercase;letter-spacing:.04em}
+.ph .sp{flex:1}
+.pb{padding:10px 12px}
+textarea{display:block;width:100%;border:0;background:transparent;color:var(--text);padding:10px 12px;resize:vertical;outline:none;white-space:pre;overflow:auto}
+button.b,label.b{border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:5px;padding:2px 9px;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+button.b:hover{background:var(--hover)}
+button.b:disabled{opacity:.45;cursor:default}
+label.chk{font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap}
+input[type=text]{border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:5px;padding:4px 8px;font:inherit;font-size:13px;outline:none}
+input[type=text]:focus{border-color:var(--accent)}
+pre{margin:0;padding:10px 12px;overflow:auto;white-space:pre;tab-size:2}
+.muted{color:var(--muted)}.small{font-size:12px}
+.badge{display:inline-block;border-radius:4px;padding:0 7px;font-size:11.5px;font-weight:600;background:var(--hover);border:1px solid var(--border)}
+.err{color:var(--remfg);background:var(--rem);border-radius:6px;padding:8px 12px;margin-bottom:14px;white-space:pre-wrap}
+.warn{color:var(--chgfg);background:var(--chg);padding:6px 12px;font-size:12.5px;border-top:1px solid var(--border)}
+.empty{color:var(--muted);padding:28px 12px;text-align:center}
+.meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px}
+.meta code{word-break:break-all}
+.split{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px}
+@media (max-width:900px){.split,.two{grid-template-columns:minmax(0,1fr)!important}}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+table.h{border-collapse:collapse;width:100%}
+table.h td{padding:3px 12px;border-top:1px solid var(--border);vertical-align:top}
+table.h td:first-child{white-space:nowrap;color:var(--arg);width:1%}
+table.h td:nth-child(2){word-break:break-all}
+table.h td:last-child{width:1%}
+.g-kw{color:var(--kw);font-weight:600}.g-def{color:var(--accent);font-weight:600}.g-field{color:var(--field)}.g-alias{color:var(--arg)}
+.g-arg{color:var(--arg)}.g-var{color:var(--var)}.g-type{color:var(--type)}.g-enum{color:var(--type)}.g-str{color:var(--str)}
+.g-num{color:var(--num)}.g-dir{color:var(--dir)}.g-cm{color:var(--cm);font-style:italic}.g-p,.g-frag{color:var(--muted)}.g-kw2{color:var(--kw)}
+/* response tree */
+.bar{position:sticky;top:0;z-index:2;background:var(--panel);border-bottom:1px solid var(--border);border-radius:8px 8px 0 0}
+#tree{padding:6px 0;overflow-x:auto}
+.row{padding:0 12px 0 calc(var(--d)*18px + 8px);white-space:pre-wrap;word-break:break-word;cursor:default;min-height:19px}
+.row:hover{background:var(--hover)}
+.row.sel{background:var(--hover);box-shadow:inset 3px 0 var(--accent)}
+.row[data-c]{cursor:pointer}
+.tw{display:inline-block;width:14px;color:var(--muted);user-select:none}
+.k{color:var(--arg)}.ix{color:var(--muted)}.p{color:var(--muted)}.cnt{color:var(--muted);font-style:italic;margin-left:6px}
+.v.string{color:var(--str)}.v.number{color:var(--num)}.v.boolean,.v.null{color:var(--kw)}
+mark{background:var(--mark);color:inherit;border-radius:2px}
+.cur mark{background:var(--markcur);color:#fff}
+#pathbar{position:sticky;bottom:0;display:flex;gap:8px;align-items:center;padding:6px 12px;background:var(--panel);border-top:1px solid var(--border);border-radius:0 0 8px 8px}
+#pathbar code{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* diff */
+#diffout{padding:8px 12px;overflow-x:auto}
+.drow,.dnest>summary{padding:1px 6px;border-radius:3px;white-space:pre-wrap;word-break:break-word}
+.dch{margin-left:18px;border-left:1px solid var(--border);padding-left:6px}
+.sym{display:inline-block;width:16px;font-weight:700;user-select:none}
+.dk{color:var(--arg)}
+.add{background:var(--add);color:var(--addfg)}.rem{background:var(--rem);color:var(--remfg)}.chg{background:var(--chg);color:var(--chgfg)}
+.add .dk,.rem .dk,.chg .dk{color:inherit;font-weight:600}
+.same{color:var(--muted)}.same .dk{color:var(--muted)}
+.old{text-decoration:line-through;opacity:.8}
+details.drow>summary,.dnest>summary{cursor:pointer}
+details.drow pre{padding:4px 0 4px 22px;white-space:pre-wrap}
+.stat{font-size:12px;border-radius:10px;padding:1px 9px;font-weight:600}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:5px 14px;border-radius:14px;font-size:12.5px;opacity:0;transition:opacity .15s;pointer-events:none;z-index:9}
+#toast.on{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <h1>GQL Inspector</h1>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="req" aria-selected="true">Request</button>
+    <button role="tab" data-tab="res" aria-selected="false">Response</button>
+    <button role="tab" data-tab="diff" aria-selected="false">Diff</button>
+  </nav>
+  <span class="local">Runs locally · no network · nothing is stored</span>
+</header>
+<main>
+
+<!-- ───────────── Request ───────────── -->
+<section id="tab-req">
+  <div class="panel">
+    <div class="ph"><h2>Input</h2><span class="muted small">cURL (bash or cmd), fetch(), JSON body, or a raw GraphQL query</span><span class="sp"></span>
+      <button class="b" id="req-sample">Sample</button><button class="b" id="req-clear">Clear</button></div>
+    <textarea id="req-in" rows="6" spellcheck="false" placeholder="Paste &quot;Copy as cURL&quot; from DevTools here…"></textarea>
+  </div>
+  <div id="req-out"><div class="empty">Paste a request above to see its query and variables side by side.</div></div>
+</section>
+
+<!-- ───────────── Response ───────────── -->
+<section id="tab-res" hidden>
+  <div class="panel">
+    <div class="ph"><h2>JSON</h2><span class="muted small" id="res-info">Paste or drop a JSON file</span><span class="sp"></span>
+      <button class="b" id="res-to-a">Use as Diff A</button><button class="b" id="res-to-b">Use as Diff B</button>
+      <button class="b" id="res-sample">Sample</button><button class="b" id="res-clear">Clear</button></div>
+    <textarea id="res-in" rows="4" spellcheck="false" placeholder="Paste a JSON response here…"></textarea>
+  </div>
+  <div id="res-err"></div>
+  <div class="panel" id="res-panel" hidden>
+    <div class="bar">
+      <div class="ph" style="border:0">
+        <input type="text" id="q" placeholder="Search keys and values…  (Enter / Shift+Enter)" style="flex:1;min-width:180px">
+        <span class="mono small" id="q-count" style="min-width:64px;text-align:center"></span>
+        <button class="b" id="q-prev" title="Previous (Shift+Enter)">↑</button><button class="b" id="q-next" title="Next (Enter)">↓</button>
+        <label class="chk"><input type="checkbox" id="q-keys" checked>Keys</label>
+        <label class="chk"><input type="checkbox" id="q-vals" checked>Values</label>
+        <label class="chk"><input type="checkbox" id="q-case">Match case</label>
+        <label class="chk" title="Hide everything that does not lead to a match"><input type="checkbox" id="q-filter">Only matches</label>
+        <button class="b" id="x-all">Expand all</button><button class="b" id="c-all">Collapse all</button>
+      </div>
+    </div>
+    <div id="tree" class="mono"></div>
+    <div id="pathbar"><code id="path" class="muted">Click a row to see its path</code>
+      <button class="b" id="cp-path" disabled>Copy path</button><button class="b" id="cp-val" disabled>Copy value</button></div>
+  </div>
+</section>
+
+<!-- ───────────── Diff ───────────── -->
+<section id="tab-diff" hidden>
+  <div class="two">
+    <div class="panel"><div class="ph"><h2>A · before</h2><span class="muted small" id="da-info"></span><span class="sp"></span><button class="b" id="da-clear">Clear</button></div>
+      <textarea id="da" rows="7" spellcheck="false" placeholder="Paste the first JSON response…"></textarea></div>
+    <div class="panel"><div class="ph"><h2>B · after</h2><span class="muted small" id="db-info"></span><span class="sp"></span><button class="b" id="db-clear">Clear</button></div>
+      <textarea id="db" rows="7" spellcheck="false" placeholder="Paste the second JSON response…"></textarea></div>
+  </div>
+  <div class="panel">
+    <div class="ph"><h2>Diff</h2><span id="dstats"></span><span class="sp"></span>
+      <label class="chk" title="Match array items by this field instead of by position, e.g. id">Match array items by
+        <input type="text" id="dkey" placeholder="index" style="width:110px;padding:1px 6px;font-size:12px"></label>
+      <label class="chk"><input type="checkbox" id="dsame">Show unchanged</label>
+      <button class="b" id="dswap">Swap A↔B</button><button class="b" id="dsample">Sample</button><button class="b" id="dcopy" disabled>Copy diff</button></div>
+    <div id="diffout" class="mono"><div class="empty">Paste two JSON documents to compare them.</div></div>
+  </div>
+</section>
+</main>
+<div id="toast"></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+let toastTimer;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 1200); }
+async function copy(text, label) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  toast((label || 'Copied') + ' ✓');
+}
+// Copy buttons are rendered with data-copy="<key>"; the text lives here, never in the DOM.
+const copyStore = new Map();
+document.addEventListener('click', e => { const b = e.target.closest('[data-copy]'); if (b && copyStore.has(b.dataset.copy)) copy(copyStore.get(b.dataset.copy)); });
+const copyBtn = (key, text, label = 'Copy') => { copyStore.set(key, text); return `<button class="b" data-copy="${esc(key)}">${esc(label)}</button>`; };
+
+// Tabs
+function showTab(name) {
+  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+  for (const t of ['req', 'res', 'diff']) $('tab-' + t).hidden = t !== name;
+}
+document.querySelector('.tabs').addEventListener('click', e => { if (e.target.dataset.tab) showTab(e.target.dataset.tab); });
+
+// Dropping a file onto any textarea loads its text.
+document.querySelectorAll('textarea').forEach(ta => {
+  ta.addEventListener('dragover', e => e.preventDefault());
+  ta.addEventListener('drop', async e => {
+    const f = e.dataTransfer.files[0]; if (!f) return;
+    e.preventDefault(); ta.value = await f.text(); ta.dispatchEvent(new Event('input'));
+  });
+});
+
+/* ═════════════ GraphQL formatter ═════════════ */
+function gqlTokenize(src) {
+  const re = /(\s+)|(#[^\n]*)|("""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*")|(\.\.\.)|([A-Za-z_][A-Za-z0-9_]*)|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|([\s\S])/g;
+  const out = []; let m;
+  while ((m = re.exec(src))) {
+    if (m[1]) continue;
+    out.push({ text: m[0], type: m[2] ? 'comment' : m[3] ? 'string' : m[4] ? 'spread' : m[5] ? 'name' : m[6] ? 'number' : 'punct' });
+  }
+  return out;
+}
+
+function gqlFormat(src) {
+  const toks = gqlTokenize(src);
+  const out = []; // [class, text]
+  let indent = 0, col = 0, bol = true, pendingBlank = false;
+  const emit = (cls, text) => {
+    if (bol) {
+      if (pendingBlank && out.length) out.push(['', '\n']);
+      pendingBlank = false;
+      const pad = '  '.repeat(indent); if (pad) out.push(['', pad]);
+      col = pad.length; bol = false;
+    }
+    out.push([cls, text]); col += text.length;
+  };
+  const nl = () => { if (!bol) { out.push(['', '\n']); bol = true; col = 0; } };
+  const KW = new Set(['query', 'mutation', 'subscription', 'fragment', 'schema', 'type', 'input', 'enum', 'interface', 'union', 'scalar', 'directive', 'extend']);
+  const valueCls = t => t.type === 'string' ? 'str' : t.type === 'number' ? 'num' : t.text === '@' ? 'dir' : t.text === '$' ? 'var' : 'p';
+
+  // Render one argument / variable definition on a single line.
+  function inline(seg, varMode) {
+    const p = []; let pv = null;
+    seg.forEach((t, k) => {
+      const y = t.text, nx = seg[k + 1];
+      const glueAfterPrev = pv && (pv.type === 'spread' || (pv.type === 'punct' && '([{$@'.includes(pv.text)));
+      const glueBefore = t.type === 'punct' && ')]}:!,('.includes(y);
+      if (pv && !glueAfterPrev && !glueBefore) p.push(['', ' ']);
+      let cls;
+      if (t.type === 'name') {
+        if (pv && pv.text === '$') cls = 'var';
+        else if (pv && pv.text === '@') cls = 'dir';
+        else if (nx && nx.text === ':') cls = 'arg';
+        else if (/^(true|false|null)$/.test(y)) cls = 'kw2';
+        else cls = varMode ? 'type' : 'enum';
+      } else cls = valueCls(t);
+      p.push([cls, y]); pv = t;
+    });
+    return p;
+  }
+
+  // A parenthesised group: arguments or variable definitions. Wraps one-per-line when too long.
+  function group(start) {
+    let j = start + 1, nd = 1; const inner = [];
+    for (; j < toks.length; j++) {
+      const y = toks[j].text;
+      if (y === '(') nd++; else if (y === ')') { nd--; if (nd === 0) break; }
+      inner.push(toks[j]);
+    }
+    const sig = inner.filter(t => t.type !== 'comment');
+    const varMode = !!sig[0] && sig[0].text === '$';
+    const segs = []; let cur = [], d = 0;
+    sig.forEach((t, k) => {
+      const y = t.text, n1 = sig[k + 1], n2 = sig[k + 2];
+      const isStart = d === 0 && (varMode
+        ? y === '$' && n1 && n1.type === 'name' && n2 && n2.text === ':'
+        : t.type === 'name' && n1 && n1.text === ':');
+      if (isStart && cur.length) { segs.push(cur); cur = []; }
+      if (t.type === 'punct') { if ('([{'.includes(y)) d++; else if (')]}'.includes(y)) d--; }
+      cur.push(t);
+    });
+    if (cur.length) segs.push(cur);
+    segs.forEach(s => { while (s.length && s[s.length - 1].text === ',') s.pop(); });
+    const rendered = segs.map(s => inline(s, varMode));
+    const len = rendered.reduce((n, p) => n + p.reduce((a, q) => a + q[1].length, 0) + 2, 0);
+    emit('p', '(');
+    if (segs.length > 1 && col + len > 88) {
+      indent++; rendered.forEach(p => { nl(); p.forEach(q => emit(q[0], q[1])); }); indent--;
+      nl(); emit('p', ')');
+    } else {
+      rendered.forEach((p, k) => { if (k) emit('p', ', '); p.forEach(q => emit(q[0], q[1])); });
+      emit('p', ')');
+    }
+    return Math.min(j + 1, toks.length);
+  }
+
+  let i = 0, depth = 0, prev = null, prev2 = null, stmtStart = true;
+  const setPrev = t => { prev2 = prev; prev = t; };
+  while (i < toks.length) {
+    const t = toks[i], x = t.text, next = toks[i + 1];
+    if (t.type === 'comment') { nl(); emit('cm', x); nl(); i++; continue; }
+    if (x === ',' && t.type === 'punct') { i++; continue; }
+    if (x === '(' && t.type === 'punct') { i = group(i); setPrev({ text: ')', type: 'punct' }); continue; }
+    if (x === '{' && t.type === 'punct') { if (!bol) emit('', ' '); emit('p', '{'); depth++; indent = depth; nl(); setPrev(t); stmtStart = false; i++; continue; }
+    if (x === '}' && t.type === 'punct') {
+      depth = Math.max(0, depth - 1); indent = depth; nl(); emit('p', '}'); nl();
+      if (depth === 0) { pendingBlank = true; stmtStart = true; }
+      setPrev(t); i++; continue;
+    }
+    let cls;
+    const afterSpread = prev && prev.type === 'spread';
+    const afterOn = prev && prev.text === 'on' && prev.type === 'name' && prev2 && prev2.type === 'spread';
+    if (depth > 0) {
+      // Inside a selection set every field / spread starts its own line.
+      const startsItem = t.type === 'name' || t.type === 'spread';
+      const continues = prev && (prev.text === ':' || prev.text === '@' || afterSpread || afterOn);
+      if (!bol) {
+        if (startsItem && !continues) nl();
+        else if (!(prev.text === '@' || (afterSpread && x !== 'on' && x !== '@') || x === ':' || x === '!')) emit('', ' ');
+      }
+      if (t.type === 'name') {
+        if (prev && prev.text === '@') cls = 'dir';
+        else if (x === 'on' && afterSpread) cls = 'kw';
+        else if (afterOn) cls = 'type';
+        else if (afterSpread) cls = 'frag';
+        else if (next && next.text === ':') cls = 'alias';
+        else cls = 'field';
+      } else cls = valueCls(t);
+    } else {
+      if (!bol && !(prev && (prev.text === '@' || prev.text === '$')) && x !== ':' && x !== '!') emit('', ' ');
+      if (t.type === 'name') {
+        if (stmtStart && KW.has(x)) cls = 'kw';
+        else if (prev && prev.text === '@') cls = 'dir';
+        else if (x === 'on' && prev && prev.type === 'name') cls = 'kw';
+        else if (prev && prev.cls === 'kw' && prev.text !== 'on') cls = 'def';
+        else cls = 'type';
+      } else cls = valueCls(t);
+      stmtStart = false;
+    }
+    emit(cls, x); setPrev({ ...t, cls }); i++;
+  }
+  while (out.length && !out[out.length - 1][1].trim()) out.pop();
+
+  // Facts about the document, for the header and the variable check.
+  const declared = []; let bd = 0;
+  toks.forEach((t, k) => {
+    if (t.type !== 'punct') return;
+    if (t.text === '{') bd++; else if (t.text === '}') bd--;
+    else if (t.text === '$' && bd === 0 && toks[k + 1] && toks[k + 1].type === 'name' && toks[k + 2] && toks[k + 2].text === ':') declared.push(toks[k + 1].text);
+  });
+  const first = toks.find(t => t.type !== 'comment');
+  const fi = toks.indexOf(first);
+  const opType = !first ? '' : first.text === '{' ? 'query' : first.text;
+  const opName = first && first.type === 'name' && toks[fi + 1] && toks[fi + 1].type === 'name' ? toks[fi + 1].text : '';
+  return {
+    text: out.map(p => p[1]).join(''),
+    html: out.map(([c, s]) => c ? `<span class="g-${c}">${esc(s)}</span>` : esc(s)).join(''),
+    declared, opType, opName,
+  };
+}
+
+/* ═════════════ Request parsing ═════════════ */
+function shellSplit(s) {
+  const out = []; let cur = '', open = false, i = 0;
+  const ansi = { n: '\n', t: '\t', r: '\r', '\\': '\\', "'": "'", '"': '"', a: '\x07', b: '\b', f: '\f', v: '\v', 0: '\0' };
+  while (i < s.length) {
+    const c = s[i];
+    if (c === '\\') {
+      if (s[i + 1] === '\n') { i += 2; continue; }
+      if (s[i + 1] === '\r' && s[i + 2] === '\n') { i += 3; continue; }
+      if (i + 1 < s.length) { cur += s[i + 1]; open = true; }
+      i += 2; continue;
+    }
+    if (c === '$' && s[i + 1] === "'") { // ANSI-C quoting: Chrome uses it when the body has ' or !
+      i += 2; open = true;
+      while (i < s.length && s[i] !== "'") {
+        if (s[i] === '\\' && i + 1 < s.length) {
+          const e = s[i + 1];
+          if (e === 'u' || e === 'x') {
+            const m = s.slice(i + 2).match(e === 'u' ? /^[0-9a-fA-F]{1,4}/ : /^[0-9a-fA-F]{1,2}/);
+            if (m) { cur += String.fromCharCode(parseInt(m[0], 16)); i += 2 + m[0].length; continue; }
+          }
+          cur += has(ansi, e) ? ansi[e] : '\\' + e; i += 2;
+        } else cur += s[i++];
+      }
+      i++; continue;
+    }
+    if (c === "'") { let j = s.indexOf("'", i + 1); if (j < 0) j = s.length; cur += s.slice(i + 1, j); open = true; i = j + 1; continue; }
+    if (c === '"') {
+      i++; open = true;
+      while (i < s.length && s[i] !== '"') {
+        if (s[i] === '\\' && i + 1 < s.length) {
+          const e = s[i + 1];
+          if (e === '\n') { i += 2; continue; }
+          cur += '"\\$`'.includes(e) ? e : '\\' + e; i += 2;
+        } else cur += s[i++];
+      }
+      i++; continue;
+    }
+    if (/\s/.test(c)) { if (open) { out.push(cur); cur = ''; open = false; } i++; continue; }
+    cur += c; open = true; i++;
+  }
+  if (open) out.push(cur);
+  return out;
+}
+
+const VAL_FLAGS = new Set(['-H', '--header', '-d', '--data', '--data-raw', '--data-binary', '--data-ascii', '--data-urlencode', '--json', '-X', '--request', '--url',
+  '-b', '--cookie', '-A', '--user-agent', '-e', '--referer', '-u', '--user', '-o', '--output', '-m', '--max-time', '--connect-timeout', '-F', '--form',
+  '-x', '--proxy', '-w', '--write-out', '--retry', '-T', '--upload-file', '-E', '--cert', '--key', '--cacert', '--resolve', '-c', '--cookie-jar']);
+
+function parseCurl(text) {
+  // "Copy as cURL (cmd)" escapes with carets.
+  if (/\^\r?\n|\^"/.test(text)) text = text.replace(/\^\r?\n/g, '').replace(/\^([\s\S])/g, '$1');
+  const tk = shellSplit(text);
+  const r = { method: '', url: '', headers: [], body: null };
+  for (let i = 1; i < tk.length; i++) {
+    let t = tk[i], val = null;
+    if (t.startsWith('--') && t.includes('=')) { const k = t.indexOf('='); val = t.slice(k + 1); t = t.slice(0, k); }
+    else if (/^-[A-Za-z]./.test(t) && VAL_FLAGS.has(t.slice(0, 2))) { val = t.slice(2); t = t.slice(0, 2); }
+    if (t.startsWith('-') && t.length > 1) {
+      if (!VAL_FLAGS.has(t)) continue;
+      if (val === null) val = tk[++i] ?? '';
+      if (t === '-H' || t === '--header') { const k = val.indexOf(':'); r.headers.push(k < 0 ? [val, ''] : [val.slice(0, k).trim(), val.slice(k + 1).trim()]); }
+      else if (t === '-d' || t.startsWith('--data') || t === '--json') r.body = r.body === null ? val : r.body + '&' + val;
+      else if (t === '-X' || t === '--request') r.method = val.toUpperCase();
+      else if (t === '--url') r.url = val;
+      else if (t === '-b' || t === '--cookie') r.headers.push(['Cookie', val]);
+      else if (t === '-A' || t === '--user-agent') r.headers.push(['User-Agent', val]);
+      else if (t === '-e' || t === '--referer') r.headers.push(['Referer', val]);
+      else if (t === '-u' || t === '--user') r.headers.push(['Authorization (basic, -u)', val]);
+      continue;
+    }
+    if (!r.url) r.url = t;
+  }
+  if (!r.method) r.method = r.body === null ? 'GET' : 'POST';
+  return r;
+}
+
+function parseFetch(text) {
+  const m = text.match(/fetch\(\s*("(?:[^"\\]|\\.)*")\s*(?:,\s*(\{[\s\S]*\}))?\s*\)/);
+  if (!m) throw new Error('Could not read this fetch() call — expected the DevTools "Copy as fetch" format.');
+  const opts = m[2] ? JSON.parse(m[2]) : {};
+  return { method: (opts.method || 'GET').toUpperCase(), url: JSON.parse(m[1]), headers: Object.entries(opts.headers || {}), body: typeof opts.body === 'string' ? opts.body : null };
+}
+
+function parseInput(text) {
+  const s = text.trim();
+  if (!s) return null;
+  let req = { method: '', url: '', headers: [], body: null }, source;
+  if (/^curl(\.exe)?\s/i.test(s)) { req = parseCurl(s); source = 'cURL'; }
+  else if (/^(await\s+)?fetch\(/.test(s)) { req = parseFetch(s); source = 'fetch'; }
+  else if (s[0] === '{' || s[0] === '[') { req.body = s; source = 'JSON body'; }
+  else return { ...req, source: 'GraphQL', ops: [{ query: s }] };
+
+  let ops = [];
+  if (req.body !== null) {
+    let parsed;
+    try { parsed = JSON.parse(req.body); }
+    catch (e) { throw new Error(`The request body is not valid JSON (${e.message}).\n\n${req.body.slice(0, 400)}`); }
+    ops = (Array.isArray(parsed) ? parsed : [parsed]).filter(o => o && typeof o === 'object');
+  } else if (req.url) {
+    try { // GET-style GraphQL: ?query=…&variables=…
+      const u = new URL(req.url);
+      if (u.searchParams.has('query')) {
+        const op = { query: u.searchParams.get('query') };
+        if (u.searchParams.has('variables')) op.variables = JSON.parse(u.searchParams.get('variables'));
+        if (u.searchParams.has('operationName')) op.operationName = u.searchParams.get('operationName');
+        ops = [op];
+      }
+    } catch { /* not a URL we can read; show what we have */ }
+  }
+  return { ...req, source, ops };
+}
+
+/* ═════════════ Request rendering ═════════════ */
+const SENSITIVE = /authorization|cookie|token|secret|api[-_]?key|password|session|credential/i;
+const maskValue = v => { const m = v.match(/^(Bearer|Basic|Digest|Token)\s+/i); const rest = m ? v.slice(m[0].length) : v; return (m ? m[0] : '') + '•'.repeat(Math.min(12, rest.length)) + ` (${rest.length} chars)`; };
+const shq = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
+
+function jsonHtml(v, ind = '') {
+  if (v === null) return '<span class="g-kw2">null</span>';
+  if (typeof v === 'string') return `<span class="g-str">${esc(JSON.stringify(v))}</span>`;
+  if (typeof v === 'number') return `<span class="g-num">${v}</span>`;
+  if (typeof v === 'boolean') return `<span class="g-kw2">${v}</span>`;
+  const arr = Array.isArray(v), ents = arr ? v.map(x => [null, x]) : Object.entries(v);
+  if (!ents.length) return arr ? '[]' : '{}';
+  const ni = ind + '  ';
+  return (arr ? '[' : '{') + '\n' + ents.map(([k, x]) => ni + (k === null ? '' : `<span class="g-arg">${esc(JSON.stringify(k))}</span>: `) + jsonHtml(x, ni)).join(',\n') + '\n' + ind + (arr ? ']' : '}');
+}
+
+let lastReq = null, showSecrets = false;
+function renderRequest() {
+  const out = $('req-out');
+  copyStore.clear();
+  let r;
+  try { r = parseInput($('req-in').value); }
+  catch (e) { out.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  lastReq = r;
+  if (!r) { out.innerHTML = '<div class="empty">Paste a request above to see its query and variables side by side.</div>'; return; }
+  let html = '';
+
+  if (r.url) {
+    let params = '';
+    try { params = [...new URL(r.url).searchParams].map(([k, v]) => `<span class="badge mono">${esc(k)}=${esc(v)}</span>`).join(' '); } catch { /* relative or odd URL */ }
+    html += `<div class="panel"><div class="meta"><span class="badge">${esc(r.method)}</span><code>${esc(r.url)}</code>${params}<span style="flex:1"></span>${copyBtn('url', r.url, 'Copy URL')}${copyBtn('curl', redactedCurl(r), 'Copy cURL (redacted)')}</div></div>`;
+  }
+
+  if (!r.ops.length) html += `<div class="err">No GraphQL operation found in this ${esc(r.source)} request (no JSON body with a "query" field).</div>`;
+  r.ops.forEach((op, n) => {
+    const id = 'op' + n;
+    const hasQuery = typeof op.query === 'string' && op.query.trim();
+    const f = hasQuery ? gqlFormat(op.query) : null;
+    const vars = op.variables;
+    const name = op.operationName || (f && f.opName) || '';
+    const extra = Object.fromEntries(Object.entries(op).filter(([k]) => !['query', 'variables', 'operationName'].includes(k)));
+
+    if (r.ops.length > 1 || name) html += `<div class="meta" style="padding-left:2px">${r.ops.length > 1 ? `<span class="badge">#${n + 1}</span>` : ''}${f ? `<span class="badge g-kw">${esc(f.opType)}</span>` : ''}<strong class="mono">${esc(name || '(anonymous)')}</strong></div>`;
+
+    if (!hasQuery && !has(op, 'variables')) {
+      html += `<div class="warn panel">This JSON has no "query" field — it looks like a response rather than a request. <button class="b" id="to-res">Open in Response tab</button></div>`;
+      return;
+    }
+
+    // Variables: declared in the query vs. actually sent.
+    let warn = '';
+    if (f) {
+      const sent = vars && typeof vars === 'object' ? Object.keys(vars) : [];
+      const missing = f.declared.filter(v => !sent.includes(v)), unknown = sent.filter(v => !f.declared.includes(v));
+      if (missing.length) warn += `<div class="warn">Declared but not sent: ${missing.map(v => `<code>$${esc(v)}</code>`).join(', ')}</div>`;
+      if (unknown.length) warn += `<div class="warn">Sent but not declared in the query: ${unknown.map(v => `<code>${esc(v)}</code>`).join(', ')}</div>`;
+    }
+    const varCount = vars && typeof vars === 'object' ? Object.keys(vars).length : 0;
+
+    html += `<div class="split">
+      <div class="panel"><div class="ph"><h2>Query</h2><span class="muted small">${f ? f.text.split('\n').length + ' lines' : ''}</span><span class="sp"></span>
+        ${f ? copyBtn(id + 'q', f.text, 'Copy formatted') + copyBtn(id + 'qm', op.query, 'Copy original') : ''}</div>
+        ${f ? `<pre>${f.html}</pre>` : `<div class="empty">No query text${extra.extensions ? ' — probably a persisted query (see Extensions below)' : ''}.</div>`}</div>
+      <div class="panel" style="align-self:start"><div class="ph"><h2>Variables</h2><span class="muted small">${varCount} ${varCount === 1 ? 'key' : 'keys'}</span><span class="sp"></span>
+        ${vars !== undefined ? copyBtn(id + 'v', JSON.stringify(vars, null, 2)) : ''}</div>
+        ${vars === undefined || vars === null ? '<div class="empty">No variables.</div>' : `<pre>${jsonHtml(vars)}</pre>`}${warn}</div>
+    </div>`;
+    if (Object.keys(extra).length) html += `<div class="panel"><div class="ph"><h2>Other body fields</h2><span class="sp"></span>${copyBtn(id + 'x', JSON.stringify(extra, null, 2))}</div><pre>${jsonHtml(extra)}</pre></div>`;
+  });
+
+  if (r.headers.length) {
+    const anySecret = r.headers.some(([k]) => SENSITIVE.test(k));
+    html += `<div class="panel"><div class="ph"><h2>Headers</h2><span class="muted small">${r.headers.length}</span><span class="sp"></span>
+      ${anySecret ? `<label class="chk"><input type="checkbox" id="show-secrets"${showSecrets ? ' checked' : ''}>Show secrets</label>` : ''}</div>
+      <table class="h mono">${r.headers.map(([k, v], n) => {
+        const secret = SENSITIVE.test(k);
+        return `<tr><td>${esc(k)}</td><td${secret && !showSecrets ? ' class="muted"' : ''}>${esc(secret && !showSecrets ? maskValue(v) : v)}</td><td>${copyBtn('h' + n, v)}</td></tr>`;
+      }).join('')}</table></div>`;
+  }
+  out.innerHTML = html;
+}
+
+function redactedCurl(r) {
+  const parts = [`curl ${shq(r.url)}`];
+  if (r.method && r.method !== (r.body === null ? 'GET' : 'POST')) parts.push(`-X ${r.method}`);
+  for (const [k, v] of r.headers) parts.push(`-H ${shq(`${k}: ${SENSITIVE.test(k) ? '<REDACTED>' : v}`)}`);
+  if (r.body !== null) parts.push(`--data-raw ${shq(r.body)}`);
+  return parts.join(' \\\n  ');
+}
+
+$('req-in').addEventListener('input', debounce(renderRequest, 120));
+$('req-out').addEventListener('change', e => { if (e.target.id === 'show-secrets') { showSecrets = e.target.checked; renderRequest(); } });
+$('req-out').addEventListener('click', e => {
+  if (e.target.id !== 'to-res') return;
+  $('res-in').value = lastReq.body; loadResponse(); showTab('res');
+});
+$('req-clear').onclick = () => { $('req-in').value = ''; renderRequest(); };
+$('req-sample').onclick = () => {
+  $('req-in').value = `curl 'https://api.example.com/graphql?opt=fetchProducts' \\
+  -H 'Accept: application/json' \\
+  -H 'Authorization: Bearer sample-token-not-a-real-secret' \\
+  -H 'Content-Type: application/json' \\
+  --data-raw '{"query":"query fetchProducts($lang:Locale,$skus:[String!],$first:Int=10){products(lang:$lang,skus:$skus,first:$first){edges{node{sku,name,price{amount,currency},...on Bundle{items{sku}}}},pageInfo{hasNextPage,endCursor}}}","variables":{"lang":"EN","skus":["408002"],"first":10},"operationName":"fetchProducts"}'`;
+  renderRequest();
+};
+
+/* ═════════════ Response viewer ═════════════ */
+const R = { data: undefined, expanded: new Set(), q: '', matches: [], mIndex: new Map(), keep: new Set(), anc: new Set(), cur: -1, selected: null };
+const isBox = v => v !== null && typeof v === 'object';
+const seg = k => '/' + String(k).replace(/~/g, '~0').replace(/\//g, '~1');
+function ancestors(path) { const r = ['']; let i = 0; while ((i = path.indexOf('/', i + 1)) > 0) r.push(path.slice(0, i)); return r; }
+function eachChild(v, path, fn) { if (Array.isArray(v)) v.forEach((c, i) => fn(i, c, path + seg(i))); else for (const k of Object.keys(v)) fn(k, v[k], path + seg(k)); }
+
+function resolve(path) {
+  let cur = R.data, disp = '';
+  for (const raw of path ? path.split('/').slice(1) : []) {
+    const k = raw.replace(/~1/g, '/').replace(/~0/g, '~');
+    disp += Array.isArray(cur) ? `[${k}]` : /^[A-Za-z_$][\w$]*$/.test(k) ? (disp ? '.' : '') + k : `[${JSON.stringify(k)}]`;
+    cur = cur[k];
+  }
+  return { value: cur, display: disp || '(root)' };
+}
+
+function loadResponse() {
+  const text = $('res-in').value.trim();
+  $('res-err').innerHTML = ''; R.selected = null; updatePathbar();
+  if (!text) { R.data = undefined; $('res-panel').hidden = true; $('res-info').textContent = 'Paste or drop a JSON file'; return; }
+  try { R.data = JSON.parse(text); }
+  catch (e) { R.data = undefined; $('res-panel').hidden = true; $('res-err').innerHTML = `<div class="err">Not valid JSON: ${esc(e.message)}</div>`; return; }
+  let nodes = 0; (function count(v) { nodes++; if (isBox(v)) eachChild(v, '', (k, c) => count(c)); })(R.data);
+  $('res-info').textContent = `${nodes.toLocaleString()} nodes · ${(text.length / 1024).toFixed(1)} KB`;
+  R.expanded = new Set();
+  (function open(v, path, d) { if (!isBox(v) || (nodes > 3000 && d > 1)) return; R.expanded.add(path); eachChild(v, path, (k, c, p) => open(c, p, d + 1)); })(R.data, '', 0);
+  $('res-panel').hidden = false;
+  runSearch();
+}
+
+function runSearch() {
+  const raw = $('q').value, cs = $('q-case').checked, inKeys = $('q-keys').checked, inVals = $('q-vals').checked;
+  R.q = cs ? raw : raw.toLowerCase(); R.cs = cs; R.filter = $('q-filter').checked;
+  R.matches = []; R.mIndex = new Map(); R.keep = new Set(); R.anc = new Set(); R.cur = -1;
+  if (R.q && R.data !== undefined) {
+    const hit = s => (cs ? s : s.toLowerCase()).includes(R.q);
+    const add = (path, side) => {
+      R.mIndex.set(path + '\0' + side, R.matches.length); R.matches.push({ path, side }); R.keep.add(path);
+      for (const a of ancestors(path)) { if (a !== path) R.anc.add(a); R.keep.add(a); }
+    };
+    (function walk(v, key, path) {
+      if (typeof key === 'string' && inKeys && hit(key)) add(path, 'k');
+      if (isBox(v)) eachChild(v, path, (k, c, p) => walk(c, k, p));
+      else if (inVals && hit(String(v))) add(path, 'v');
+    })(R.data, null, '');
+    if (R.filter) for (const a of R.anc) R.expanded.add(a);
+  }
+  renderTree();
+  if (R.matches.length) goTo(0); else updateCount();
+}
+
+function updateCount() {
+  $('q-count').textContent = !R.q ? '' : R.matches.length ? `${R.cur + 1} / ${R.matches.length}` : '0 results';
+  $('q-prev').disabled = $('q-next').disabled = !R.matches.length;
+}
+
+function goTo(i) {
+  const n = R.matches.length; if (!n) return;
+  R.cur = ((i % n) + n) % n;
+  let rerender = false;
+  for (const a of ancestors(R.matches[R.cur].path)) if (a !== R.matches[R.cur].path && !R.expanded.has(a)) { R.expanded.add(a); rerender = true; }
+  if (rerender) renderTree();
+  $('tree').querySelectorAll('.cur').forEach(el => el.classList.remove('cur'));
+  const el = $('tree').querySelector(`[data-m="${R.cur}"]`);
+  if (el) { el.classList.add('cur'); el.scrollIntoView({ block: 'center' }); }
+  updateCount();
+}
+
+function highlight(text) {
+  const hay = R.cs ? text : text.toLowerCase(); let out = '', from = 0, at;
+  while ((at = hay.indexOf(R.q, from)) >= 0) { out += esc(text.slice(from, at)) + '<mark>' + esc(text.slice(at, at + R.q.length)) + '</mark>'; from = at + R.q.length; }
+  return out + esc(text.slice(from));
+}
+
+function rNode(v, key, path, d, last, inMatched) {
+  const comma = last ? '' : '<span class="p">,</span>';
+  const km = R.mIndex.get(path + '\0k'), vm = R.mIndex.get(path + '\0v');
+  const keyHtml = key === null ? '' : typeof key === 'number' ? `<span class="ix">${key}</span><span class="p">: </span>`
+    : `<span class="k"${km !== undefined ? ` data-m="${km}"` : ''}>${km !== undefined ? highlight(JSON.stringify(key)) : esc(JSON.stringify(key))}</span><span class="p">: </span>`;
+  const open = `<div class="row${R.selected === path ? ' sel' : ''}" data-p="${esc(path)}" style="--d:${d}"`;
+  if (!isBox(v)) {
+    const text = typeof v === 'string' ? JSON.stringify(v) : String(v);
+    return `${open}><span class="tw"></span>${keyHtml}<span class="v ${v === null ? 'null' : typeof v}"${vm !== undefined ? ` data-m="${vm}"` : ''}>${vm !== undefined ? highlight(text) : esc(text)}</span>${comma}</div>`;
+  }
+  const arr = Array.isArray(v), n = arr ? v.length : Object.keys(v).length, o = arr ? '[' : '{', c = arr ? ']' : '}';
+  if (!n) return `${open}><span class="tw"></span>${keyHtml}<span class="p">${o}${c}</span>${comma}</div>`;
+  const size = `<span class="cnt">${n} ${arr ? (n === 1 ? 'item' : 'items') : (n === 1 ? 'key' : 'keys')}</span>`;
+  if (!R.expanded.has(path)) return `${open} data-c="1"><span class="tw">▸</span>${keyHtml}<span class="p">${o}…${c}</span>${comma}${size}</div>`;
+  const filtering = R.filter && R.q, showAll = inMatched || km !== undefined;
+  const kids = [];
+  eachChild(v, path, (k, child, p) => { if (!filtering || showAll || R.keep.has(p)) kids.push([k, child, p]); });
+  return `${open} data-c="1"><span class="tw">▾</span>${keyHtml}<span class="p">${o}</span>${kids.length < n ? `<span class="cnt">${kids.length} of ${n} shown</span>` : ''}</div>`
+    + kids.map(([k, child, p], i) => rNode(child, k, p, d + 1, i === kids.length - 1, showAll)).join('')
+    + `<div class="row" style="--d:${d}"><span class="tw"></span><span class="p">${c}</span>${comma}</div>`;
+}
+
+function renderTree() {
+  if (R.data === undefined) { $('tree').innerHTML = ''; return; }
+  $('tree').innerHTML = R.filter && R.q && !R.matches.length ? '<div class="empty">No matches.</div>' : rNode(R.data, null, '', 0, true, false);
+}
+
+function updatePathbar() {
+  const on = R.selected !== null && R.data !== undefined;
+  $('path').textContent = on ? resolve(R.selected).display : 'Click a row to see its path';
+  $('path').classList.toggle('muted', !on);
+  $('cp-path').disabled = $('cp-val').disabled = !on;
+}
+
+$('tree').addEventListener('click', e => {
+  const row = e.target.closest('.row[data-p]');
+  if (!row || String(getSelection())) return; // let people drag-select text without toggling
+  const p = row.dataset.p; R.selected = p; updatePathbar();
+  if (row.dataset.c) { R.expanded.has(p) ? R.expanded.delete(p) : R.expanded.add(p); renderTree(); if (R.cur >= 0) { const el = $('tree').querySelector(`[data-m="${R.cur}"]`); if (el) el.classList.add('cur'); } }
+  else { $('tree').querySelectorAll('.sel').forEach(el => el.classList.remove('sel')); row.classList.add('sel'); }
+});
+$('cp-path').onclick = () => copy(resolve(R.selected).display, 'Path copied');
+$('cp-val').onclick = () => { const v = resolve(R.selected).value; copy(typeof v === 'string' ? v : JSON.stringify(v, null, 2), 'Value copied'); };
+$('res-in').addEventListener('input', debounce(loadResponse, 150));
+$('q').addEventListener('input', debounce(runSearch, 150));
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); goTo(R.cur + (e.shiftKey ? -1 : 1)); } else if (e.key === 'Escape') { $('q').value = ''; runSearch(); } });
+for (const id of ['q-keys', 'q-vals', 'q-case', 'q-filter']) $(id).addEventListener('change', runSearch);
+$('q-prev').onclick = () => goTo(R.cur - 1);
+$('q-next').onclick = () => goTo(R.cur + 1);
+$('x-all').onclick = () => { (function open(v, p) { if (!isBox(v)) return; R.expanded.add(p); eachChild(v, p, (k, c, cp) => open(c, cp)); })(R.data, ''); renderTree(); };
+$('c-all').onclick = () => { R.expanded = new Set(['']); renderTree(); };
+$('res-clear').onclick = () => { $('res-in').value = ''; $('q').value = ''; loadResponse(); };
+$('res-to-a').onclick = () => { $('da').value = $('res-in').value; runDiff(); showTab('diff'); };
+$('res-to-b').onclick = () => { $('db').value = $('res-in').value; runDiff(); showTab('diff'); };
+// Ctrl/Cmd+F searches the whole tree (the browser's own find cannot see collapsed nodes). Press it again for the native find.
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && !$('tab-res').hidden && !$('res-panel').hidden && document.activeElement !== $('q')) { e.preventDefault(); $('q').focus(); $('q').select(); }
+});
+
+const SAMPLE_A = { data: { products: { total: 3, edges: [
+  { id: 'p1', sku: '408002', name: 'Travel Adapter', price: { amount: 590, currency: 'THB' }, tags: ['travel', 'electronics'], inStock: true },
+  { id: 'p2', sku: '408003', name: 'Neck Pillow', price: { amount: 350, currency: 'THB' }, tags: ['travel'], inStock: true },
+  { id: 'p3', sku: '408010', name: 'Luggage Tag', price: { amount: 120, currency: 'THB' }, tags: [], inStock: false, discontinuedAt: null },
+] } } };
+const SAMPLE_B = { data: { products: { total: 3, edges: [
+  { id: 'p2', sku: '408003', name: 'Neck Pillow', price: { amount: 320, currency: 'THB' }, tags: ['travel', 'sale'], inStock: true },
+  { id: 'p1', sku: '408002', name: 'Travel Adapter', price: { amount: 590, currency: 'THB' }, tags: ['travel', 'electronics'], inStock: false },
+  { id: 'p4', sku: '408021', name: 'Packing Cubes', price: { amount: 450, currency: 'THB' }, tags: ['travel'], inStock: true },
+] }, campaign: { code: 'YEAREND', percentOff: 10 } } };
+$('res-sample').onclick = () => { $('res-in').value = JSON.stringify(SAMPLE_A, null, 2); loadResponse(); };
+
+/* ═════════════ Diff ═════════════ */
+const kind = v => v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v;
+const pathSeg = k => /^[A-Za-z_$][\w$]*$/.test(k) ? '.' + k : `[${JSON.stringify(k)}]`;
+const keyedBy = (arr, f) => { const ids = new Set(); return arr.every(x => kind(x) === 'object' && has(x, f) && !isBox(x[f]) && !ids.has(String(x[f])) && ids.add(String(x[f]))); };
+
+function diffValues(a, b, keyField) {
+  const ka = kind(a);
+  if (ka !== kind(b)) return { t: 'changed', a, b, n: 1 };
+  let ch;
+  if (ka === 'object') {
+    const keys = Object.keys(a); for (const k of Object.keys(b)) if (!has(a, k)) keys.push(k);
+    ch = keys.map(k => ({ label: k, seg: pathSeg(k), node: !has(a, k) ? { t: 'added', b: b[k], n: 1 } : !has(b, k) ? { t: 'removed', a: a[k], n: 1 } : diffValues(a[k], b[k], keyField) }));
+  } else if (ka === 'array') {
+    if (keyField && a.length + b.length && keyedBy(a, keyField) && keyedBy(b, keyField)) {
+      // Items are matched by their key field, so reordering is not reported as a change.
+      const inB = new Map(b.map(x => [String(x[keyField]), x])), seen = new Set();
+      const lab = x => `[${keyField}=${x[keyField]}]`;
+      ch = a.map(x => { const id = String(x[keyField]); seen.add(id); return { label: lab(x), seg: lab(x), node: inB.has(id) ? diffValues(x, inB.get(id), keyField) : { t: 'removed', a: x, n: 1 } }; });
+      for (const x of b) if (!seen.has(String(x[keyField]))) ch.push({ label: lab(x), seg: lab(x), node: { t: 'added', b: x, n: 1 } });
+    } else {
+      ch = [];
+      for (let i = 0; i < Math.max(a.length, b.length); i++) ch.push({ label: `[${i}]`, seg: `[${i}]`, node: i >= a.length ? { t: 'added', b: b[i], n: 1 } : i >= b.length ? { t: 'removed', a: a[i], n: 1 } : diffValues(a[i], b[i], keyField) });
+    }
+  } else return a === b ? { t: 'same', a, n: 0 } : { t: 'changed', a, b, n: 1 };
+  const n = ch.reduce((s, c) => s + c.node.n, 0);
+  return { t: n ? 'nested' : 'same', a, ch, n };
+}
+
+const LIMIT = 120;
+const short = v => { const s = JSON.stringify(v); return s.length > LIMIT ? s.slice(0, LIMIT) + '…' : s; };
+const shownPath = p => p.replace(/^\./, '') || '(root)';
+
+function rDiff(node, label, path, ctx) {
+  const L = `<span class="dk" title="${esc(shownPath(path))}">${esc(label)}</span>`;
+  const leaf = (cls, sym, v) => {
+    const full = JSON.stringify(v);
+    return full.length <= LIMIT ? `<div class="drow ${cls}"><span class="sym">${sym}</span>${L}: ${esc(full)}</div>`
+      : `<details class="drow ${cls}"><summary><span class="sym">${sym}</span>${L}: ${esc(short(v))}</summary><pre>${esc(JSON.stringify(v, null, 2))}</pre></details>`;
+  };
+  switch (node.t) {
+    case 'same': return ctx.showSame ? `<div class="drow same"><span class="sym"></span>${L}: ${esc(short(node.a))}</div>` : '';
+    case 'added': ctx.added++; ctx.lines.push(`+ ${shownPath(path)}: ${JSON.stringify(node.b)}`); return leaf('add', '+', node.b);
+    case 'removed': ctx.removed++; ctx.lines.push(`- ${shownPath(path)}: ${JSON.stringify(node.a)}`); return leaf('rem', '−', node.a);
+    case 'changed': {
+      ctx.changed++; ctx.lines.push(`~ ${shownPath(path)}: ${JSON.stringify(node.a)} → ${JSON.stringify(node.b)}`);
+      const sa = JSON.stringify(node.a), sb = JSON.stringify(node.b);
+      return sa.length + sb.length <= LIMIT ? `<div class="drow chg"><span class="sym">~</span>${L}: <span class="old">${esc(sa)}</span> → ${esc(sb)}</div>`
+        : `<details class="drow chg"><summary><span class="sym">~</span>${L}: <span class="old">${esc(short(node.a))}</span> → ${esc(short(node.b))}</summary><pre>− ${esc(JSON.stringify(node.a, null, 2))}\n+ ${esc(JSON.stringify(node.b, null, 2))}</pre></details>`;
+    }
+    default: {
+      const kids = node.ch.map(c => rDiff(c.node, c.label, path + c.seg, ctx)).join('');
+      const hidden = ctx.showSame ? 0 : node.ch.filter(c => c.node.t === 'same').length;
+      return `<details class="dnest" open><summary>${L} <span class="cnt">${node.n} ${node.n === 1 ? 'difference' : 'differences'}</span></summary><div class="dch">${kids}${hidden ? `<div class="drow same"><span class="sym"></span>… ${hidden} unchanged</div>` : ''}</div></details>`;
+    }
+  }
+}
+
+let diffText = '';
+function runDiff() {
+  const out = $('diffout'), sides = {};
+  $('dstats').innerHTML = ''; $('dcopy').disabled = true; diffText = '';
+  let bad = '';
+  for (const [id, name] of [['da', 'A'], ['db', 'B']]) {
+    const text = $(id).value.trim();
+    $(id + '-info').textContent = text ? `${(text.length / 1024).toFixed(1)} KB` : '';
+    if (!text) continue;
+    try { sides[id] = JSON.parse(text); } catch (e) { bad += `<div class="err">${name} is not valid JSON: ${esc(e.message)}</div>`; }
+  }
+  if (bad) { out.innerHTML = bad; return; }
+  if (!has(sides, 'da') || !has(sides, 'db')) { out.innerHTML = '<div class="empty">Paste two JSON documents to compare them.</div>'; return; }
+  const root = diffValues(sides.da, sides.db, $('dkey').value.trim());
+  const ctx = { added: 0, removed: 0, changed: 0, lines: [], showSame: $('dsame').checked };
+  const html = rDiff(root, '(root)', '', ctx);
+  $('dstats').innerHTML = `<span class="stat add">+${ctx.added} added</span> <span class="stat rem">−${ctx.removed} removed</span> <span class="stat chg">~${ctx.changed} changed</span>`;
+  out.innerHTML = root.n ? html : `<div class="empty">No differences — A and B are identical${$('dkey').value.trim() ? ' (ignoring the order of keyed array items)' : ''}.</div>${html}`;
+  diffText = ctx.lines.join('\n'); $('dcopy').disabled = !diffText;
+}
+const runDiffSoon = debounce(runDiff, 200);
+for (const id of ['da', 'db', 'dkey']) $(id).addEventListener('input', runDiffSoon);
+$('dsame').addEventListener('change', runDiff);
+$('da-clear').onclick = () => { $('da').value = ''; runDiff(); };
+$('db-clear').onclick = () => { $('db').value = ''; runDiff(); };
+$('dswap').onclick = () => { [$('da').value, $('db').value] = [$('db').value, $('da').value]; runDiff(); };
+$('dcopy').onclick = () => copy(diffText, 'Diff copied');
+$('dsample').onclick = () => { $('da').value = JSON.stringify(SAMPLE_A, null, 2); $('db').value = JSON.stringify(SAMPLE_B, null, 2); $('dkey').value = 'id'; runDiff(); };
+</script>
+</body>
+</html>
